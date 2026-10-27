@@ -73,6 +73,10 @@ requests, and keep every invoice a frozen, auditable record.
 | **D4** | Deadline and submission format | **Mon 21 Dec 2026, 23:59:59**, through NZ LMS as **a single file of at most 10 MB**: source code plus `youtube.link`. The video itself is on YouTube, unlisted. **Internal target: submit Fri 18 Dec** (§11.2, R21) | 2026-10-27, from the LMS assignment page |
 | **D5** | Frontend framework | **React** (with Vite and TypeScript) | 2026-10-27, author |
 | **D6** | Local infrastructure | **Docker Compose** (Docker Desktop confirmed working on the author's machine) | 2026-10-27, author |
+| **D7** | Language | **Bahasa Indonesia** for the UI and every customer-facing email. Code, identifiers, API error `code`s and this document stay in English; the UI maps each `code` to an Indonesian message (§3.3, §9) | 2026-10-27, author |
+| **D8** | Artwork | The **author supplies the artwork (including Tompel) incrementally, once the UI takes shape.** The UI ships with placeholders so nothing waits on art; artwork is SVG or WebP and budgeted at ≈ 3 MB in total because of the 10 MB archive limit (§9, R21) | 2026-10-27, author |
+| **D9** | Version control | The project folder `X02/` is a **git repository** (created by the author, 2026-10-27), separate from PhotoJo's. The submission archive is built from it with `git archive` (§11.5) | 2026-10-27, author |
+| **D10** | Lecturer pre-approval | **Skipped by the author.** The project proceeds without early feedback on its complexity assessment (R17) | 2026-10-27, author |
 
 ### 1.3 Glossary
 
@@ -109,11 +113,11 @@ this is the case to put to them, **including the honest gaps**.
 
 | PDF criterion | FotoMpel |
 |---|---|
-| Complex data models with many relationships | **Yes.** 18 tables; `orders → order_items / payments → invoices`, plus catalogue, availability, files, outbox, audit (§4) |
-| Advanced business logic and calculations | **Yes.** Server-side pricing with add-on rules and vouchers, deposit/balance rules, an order state machine, expiry, invoice snapshots (§5) |
-| Multiple roles with fine-grained permissions | **Yes.** Three roles, with per-action rules (e.g. operators cannot void a payment or hold a date unpaid) plus ownership checks (§6.2–6.3) |
+| Complex data models with many relationships | **Yes.** 14 tables in the Essentials (18 in the full design); `orders → order_items / payments → invoices`, plus catalogue, availability, files and the outbox (§4) |
+| Advanced business logic and calculations | **Yes.** Server-side pricing with add-on rules, deposit/balance rules, an order state machine, per-payment invoice snapshots (§5). Vouchers and expiry are Could/Should |
+| Multiple roles with fine-grained permissions | **Yes.** Three roles with a permission matrix and ownership checks on every owner-scoped route (§6.2–6.3). The finer admin-only actions (void, hold) are Should/Could |
 | Concurrency and state integrity | **Yes.** Row-locked date claiming with a dedicated concurrent-request test (§5.4, §10) |
-| Background work | **Yes.** Transactional email outbox and scheduled jobs (§8) |
+| Background work | **Yes.** A transactional email outbox with a retrying worker (§8). Scheduled jobs (expiry, reminders) are Should |
 | Real-time features | **Not in the base scope.** Optional server-sent events (Could, U-26) |
 | Sophisticated algorithms | **Not claimed.** The difficulty is correctness under concurrency and money rules, not algorithmic novelty |
 
@@ -123,17 +127,18 @@ this is the case to put to them, **including the honest gaps**.
 
 ### 2.1 User Stories
 
-Priority tiers: **Must** = the core demo and the PDF's required features · **Should** = completes the product ·
-**Could** = innovation and polish, first to be cut (§11.4). The **baseline plan** (§11.2) builds Must + Should. A Could story
-is built only if a checkpoint shows room, and **any Could story left unbuilt is removed from the final version of this
-document**, so the submitted document describes what was actually built.
+Priority tiers: **Must** = the **Essentials**: the PDF's required features and the booking/payment core. **The plan builds
+only these** (§11.1). **Should** = completes the product; built only with time that is genuinely ahead of plan, in the order
+of §11.1's bundle. **Could** = polish and extras, not planned. **Any Should or Could story left unbuilt is removed from the
+final version of this document**, so the submitted document describes what was actually built. The Must tier alone covers
+all five core technical requirements.
 
 #### Customer
 
 | ID | As a customer, I want to… | PDF feature | Tier | Phase |
 |---|---|---|---|---|
 | **U-01** | register and log in, stay logged in via refresh, and log out | Auth | Must | 1 |
-| **U-02** | reset a forgotten password through an emailed link | Auth, Email | Must | 1 |
+| **U-02** | reset a forgotten password through an emailed link | Auth, Email | Should | 6 |
 | **U-03** | browse, search, filter and sort services and packages | Search | Must | 2 |
 | **U-04** | see which dates are free, half-booked or full for a city | READ | Must | 3 |
 | **U-05** | get a price quote for a selection, with an optional voucher | READ | Must | 4 |
@@ -141,7 +146,7 @@ document**, so the submitted document describes what was actually built.
 | **U-07** | view my order history (filter by status/date, paginated) and open my invoices | READ, Search | Must | 4 |
 | **U-08** | upload a proof of payment and see whether it was accepted | File upload | Must | 5 |
 | **U-09** | cancel an order that has no payment yet | UPDATE | Must | 4 |
-| **U-10** | edit my profile and change my password | UPDATE | Should | 1 |
+| **U-10** | edit my profile and change my password | UPDATE | Could | 7 |
 
 #### Staff (operator and admin)
 
@@ -149,21 +154,21 @@ document**, so the submitted document describes what was actually built.
 |---|---|---|---|---|
 | **U-11** | search and filter all orders, and open one | Search | Must | 4 |
 | **U-12** | approve or reject submitted proofs, or record a payment myself, so the date locks once enough is paid | UPDATE, Email | Must | 5 |
-| **U-13** | block and unblock dates and see real booking counts on a calendar | CRUD | Must | 3 |
-| **U-14** | extend, reactivate or cancel an order | UPDATE | Should | 5 |
-| **U-15** | create an order on behalf of a customer who booked by phone or WhatsApp | CREATE | Could | 5 |
+| **U-13** | block and unblock dates and see real booking counts on a calendar | CRUD | Should | 6 |
+| **U-14** | extend, reactivate or cancel an order | UPDATE | Should | 6 |
+| **U-15** | create an order on behalf of a customer who booked by phone or WhatsApp | CREATE | Could | 7 |
 
 #### Admin
 
 | ID | As an admin, I want to… | PDF feature | Tier | Phase |
 |---|---|---|---|---|
-| **U-16** | manage services, packages and add-ons, with several images per service | CRUD, File upload | Must | 2 |
-| **U-17** | manage cities and their daily capacity | CRUD | Must | 3 |
-| **U-18** | manage vouchers | CRUD | Could | 4 |
-| **U-19** | manage staff accounts: change roles and deactivate, never leaving zero admins (inviting by email is a stretch, O18) | Auth, RBAC | Should | 1 |
-| **U-20** | void a mis-recorded payment, or hold a date for a client who pays later, each with a recorded reason | RBAC | Should | 5 |
-| **U-21** | see a dashboard: revenue and orders over time, status breakdown, top packages, unpaid balances, upcoming events | READ | Should | 7 |
-| **U-22** | read an append-only audit log of who changed what | READ, Search | Should | 7 |
+| **U-16** | manage services, packages and add-ons (several images per service is a Should, with its own upload endpoint) | CRUD | Must | 2 |
+| **U-17** | manage cities and their daily capacity (the seeded cities work without this screen) | CRUD | Should | 6 |
+| **U-18** | manage vouchers | CRUD | Could | 7 |
+| **U-19** | manage staff accounts: change roles and deactivate, never leaving zero admins (inviting by email is a further stretch, O18) | Auth, RBAC | Could | 7 |
+| **U-20** | void a mis-recorded payment (Should), or hold a date for a client who pays later (Could), each with a recorded reason | RBAC | Should | 6 |
+| **U-21** | see a dashboard: revenue and orders over time, status breakdown, top packages, unpaid balances, upcoming events | READ | Could | 7 |
+| **U-22** | read an append-only audit log of who changed what | READ, Search | Could | 7 |
 
 #### System
 
@@ -171,8 +176,8 @@ document**, so the submitted document describes what was actually built.
 |---|---|---|---|---|
 | **U-23** | expire unpaid orders after 48 h and email the customer | Email | Should | 6 |
 | **U-24** | email balance-due reminders before the deadline | Email | Should | 6 |
-| **U-25** | email admins a weekly sales summary | Email | Could | 6 |
-| **U-26** | push live availability and queue changes to open pages (SSE) | Real-time | Could | 8 |
+| **U-25** | email admins a weekly sales summary | Email | Could | 7 |
+| **U-26** | push live availability and queue changes to open pages (SSE) | Real-time | Could | 7 |
 
 ### 2.2 Explicitly Out of Scope
 
@@ -187,7 +192,7 @@ document**, so the submitted document describes what was actually built.
 | WhatsApp-only "consultation" packages and out-of-area routing | PhotoJo's WhatsApp hand-off. FotoMpel's notification channel is email, as the course requires |
 | Frontend automated tests | The course requires backend E2E only (PDF §2.3) |
 | Cloud deployment | Not a deliverable. Runs locally via Docker Compose (§13, O19) |
-| Multi-currency, i18n framework | One currency, one UI language (§13, Q5) |
+| Multi-currency, i18n framework | One currency, one UI language: Bahasa Indonesia (D7) |
 
 ### 2.3 PhotoJo → FotoMpel: What Carries Over
 
@@ -305,7 +310,7 @@ tests call, so tests exercise the same pipeline as production):**
 | Authentication | `JwtAuthGuard` as `APP_GUARD`; routes opt out with `@Public()` |
 | Authorisation | `RolesGuard` reading `@Roles('operator', 'admin')`; ownership rules live in services (§6.3) |
 | Validation | `ValidationPipe({ whitelist, forbidNonWhitelisted, transform })`. Unknown fields such as a client-sent `price` are rejected, not ignored |
-| Errors | One exception filter producing `{ statusCode, code, message, details?, path, timestamp }`. `code` is stable and machine-readable (`DATE_TAKEN`, `VOUCHER_EXPIRED`) |
+| Errors | One exception filter producing `{ statusCode, code, message, details?, path, timestamp }`. `code` is stable and machine-readable (`DATE_TAKEN`, `VOUCHER_EXPIRED`). `message` is English and for developers; **the UI shows an Indonesian string looked up by `code`** (D7), so validation failures carry per-field codes in `details` (`INVALID_WHATSAPP`, `PASSWORD_TOO_WEAK`) |
 | Rate limiting | `ThrottlerGuard` globally, with stricter per-route overrides (§6.5) |
 | Serialisation | `ClassSerializerInterceptor` + `@Exclude()` so `passwordHash` can never leave the API |
 | Audit | `AuditService.record()` called *inside* the same transaction as the change it describes |
@@ -398,6 +403,10 @@ capacity"*. `email_outbox` is standalone.
 **18 tables:** `users` · `refresh_tokens` · `one_time_tokens` · `locations` · `availability_slots` · `services` ·
 `packages` · `addons` · `service_addons` · `files` · `service_images` · `vouchers` · `orders` · `order_items` ·
 `payments` · `invoices` · `email_outbox` · `audit_log`.
+
+**The Essentials build 14 of them.** Four exist only for stories outside the plan, so each is built only with its story and
+is removed from the final document otherwise: `one_time_tokens` (password reset, invite), `service_images` (U-16 images),
+`vouchers` (U-18) and `audit_log` (U-22).
 
 ### 4.2 Enumerations
 
@@ -850,10 +859,14 @@ datastore to explain, with no benefit at this scale (§13, O6). Tests assert on 
 | Balance reminder | customer | at `balance_due_by − 2 days` and on `balance_due_by` |
 | Weekly sales summary | admins | last 7 days: revenue, orders, top package, unpaid balances |
 
+**The Essentials send four emails:** order created, proof submitted (to staff), payment approved and payment rejected. The
+rest of the table belongs to the Should and Could stories.
+
 ### 8.3 Scheduled Jobs
 
 `@nestjs/schedule`, `Asia/Jakarta`. Each job is a plain service method; the cron decorator is only the trigger. **Cron is
-disabled when `NODE_ENV=test`.** A Postgres advisory lock around each job prevents double runs if two instances ever start.
+disabled when `NODE_ENV=test`.** A Postgres advisory lock around each job prevents double runs if two instances ever start. In the Essentials only the outbox worker runs; the other jobs belong to the
+Should bundle (§11.1).
 
 | Job | Schedule | Action |
 |---|---|---|
@@ -868,7 +881,9 @@ disabled when `NODE_ENV=test`.** A Postgres advisory lock around each job preven
 ## 9. Frontend
 
 The course grades framework programming, and its testing section is backend-only, so the frontend is deliberately **lean but
-complete enough to demonstrate every user story**. No bespoke design system.
+complete enough to demonstrate every user story**. No bespoke design system. **The Essentials UI** is: login and register · catalogue · booking wizard · my orders and order detail
+with proof upload · staff order list and verification queue · minimal admin forms for the catalogue. Everything else in the
+table below is Should or Could.
 
 | Area | Screens |
 |---|---|
@@ -885,6 +900,14 @@ to `sessionStorage` so a refresh does not lose it (R19). Changing the city clear
 
 **Auth in the client:** access token in memory; an HTTP interceptor calls `/auth/refresh` once on a `401` and retries; route
 guards by role mirror (never replace) server checks.
+
+**Language (D7).** All UI text and customer-facing emails are Bahasa Indonesia, kept in one strings module (`frontend/src/i18n/id.ts`)
+and one set of email templates, so the copy is revised in one place. There is no i18n framework: one language (§2.2). The tone is
+a default awaiting confirmation (O23).
+
+**Artwork slots (D8).** The author supplies artwork as the UI takes shape, and every slot ships with a placeholder so nothing blocks
+on art: logo / wordmark · favicon · Tompel mascot (empty states, 404, loading) · email header and footer · an optional Tompel
+cursor set. SVG or WebP only; **the whole set stays within ≈ 3 MB** because the archive limit is 10 MB (R21).
 
 ---
 
@@ -925,7 +948,8 @@ E2E runs `--runInBand` against one database (TRUNCATE between tests), so there i
 | `audit.e2e-spec.ts` | Entries written in-transaction; admin-only; filter; **update/delete rejected by the trigger** |
 
 Unit specs cover the pure code that carries the money: `pricing`, `deriveStatus`, `phone`, `wib-time`, `money`.
-Test data comes from small factories, using realistic buffers for uploads (real PNG bytes, not empty strings).
+Test data comes from small factories, using realistic buffers for uploads (real PNG bytes, not empty strings). Test files for
+unbuilt stories are not written, and are removed from the list above in the final version of this document.
 
 ### 10.3 PDF Example Scenarios → Tests
 
@@ -946,66 +970,86 @@ Test data comes from small factories, using realistic buffers for uploads (real 
 
 ## 11. Roadmap & Phases
 
-**Principles.** (1) Every phase ends with something that runs and is demonstrable on its own. (2) **Riskiest logic early:**
+**Principles.** (1) Every phase ends with something that runs and can be demonstrated on its own. (2) **Riskiest logic early:**
 the date-locking transaction is spiked in Phase 0, before anything depends on it. (3) **Tests are written in the phase
 that creates the code**, never saved for the end. (4) Backend and its UI slice ship together, so the demo script grows as
-the project does.
+the project does. (5) **Essentials first:** only the Must stories are built until the pace gates (§11.4) show time that is
+genuinely ahead of plan.
 
-> **Estimates** are for one developer working full days, using AI assistance for scaffolding while writing and understanding the core
-> logic personally (R2). They are planning figures, not promises. **The deadline is Mon 21 Dec 2026, 23:59:59** (D4), so §11.2
-> turns the estimates into a calendar and §11.4 says what to cut if the calendar slips.
+> **Estimates.** A **dev-day is about six focused hours.** The figures assume AI assistance for scaffolding while the author
+> writes and understands the core logic personally (R2). They are planning figures with roughly ±25 % uncertainty, not
+> promises. The deadline is Mon 21 Dec 2026, 23:59:59 (D4); the author's real availability (Q9) is what drives the calendar.
 
 ### 11.1 Phases
 
-| Phase | Delivers | Stories | Backend d | Frontend d |
-|---|---|---|---|---|
-| **0 — Foundation & lock spike** | Repo, Nest scaffold, Docker Compose (Postgres ×2, Mailpit), validated config, TypeORM + migrations, `configureApp`, error filter, Swagger, Jest E2E harness with coverage gate, factories, **a throw-away spike proving the slot-lock approach with two concurrent transactions** | – | 2–3 | 1 (app shell) |
-| **1 — Auth & users** | Register, login, refresh rotation + reuse detection, logout, forgot/reset (via the outbox), global guards, RBAC decorators, profile, admin seed, staff management (role change, disable, last-admin guard). *Could:* invite by email | U-01, 02, 10, 19 | 3–4 | 2 |
-| **2 — Catalogue & files** | Services/packages/add-ons CRUD, search/filter/sort/pagination, upload pipeline with magic-byte validation, service images | U-03, 16 | 3–4 | 2 |
-| **3 — Locations & availability** | Cities + capacity, lazy slots, blocks, public state view, staff calendar with counts | U-04, 13, 17 | 2–3 | 2 |
-| **4 — Pricing & orders** | Pure pricing, quote, create order (order code sequence, snapshot, opening invoice `/01`), customer order history, cancel. *Could:* vouchers | U-05, 06, 07, 09, 11 (+18) | 4–5 | 3–4 |
-| **5 — Payments, date lock & invoices** | Proof upload + private serving, approve/reject/record, **`settlePayment` with row locks**, per-payment invoices, void, admin hold, extend/reactivate, concurrency tests. *Could:* staff-created orders | U-08, 12, 14, 20 (+15) | 4–5 | 3 |
-| **6 — Notifications & jobs** | Outbox worker + templates for every event in §8.2, expiry sweep, balance reminders. *Could:* weekly summary | U-23, 24 (+25) | 2–3 | 1 |
-| **7 — Dashboard & audit** | Aggregate endpoints, due-list and counts, audit viewer. *Could:* charts, top packages | U-21, 22 | 2–3 | 2–3 |
-| **8 — Hardening & submission** | Coverage ≥ 70 % (target 80 %), security checklist (§6.5) walked line by line, seed demo data, README, final design-doc pass, demo script, **video**, `youtube.link`. Optional SSE (U-26) | U-26 | 3–5 (combined) | |
+**The plan: the Essentials (Must stories).**
 
-**Full scope** (every Could story built): ≈ 22–30 backend days + ≈ 16–18 frontend days + 3–5 for Phase 8 ≈ **41–53 dev-days**.
-**The baseline plan** (Could stories left out, dashboard reduced to counts and the due-list) is **≈ 38 dev-days**, phase by phase below.
+| Phase | Delivers | Stories | Backend d | Frontend d | Total d |
+|---|---|---|---|---|---|
+| **0 — Foundation & lock spike** | Nest scaffold, Docker Compose (Postgres ×2, Mailpit), validated config, TypeORM + migrations, `configureApp`, error filter, Swagger, Jest E2E harness with coverage gate, factories, **a throw-away spike proving the slot-lock approach with two concurrent transactions**; React + Vite shell with routing | – | 2 | 0.5 | 2.5 |
+| **1 — Auth & RBAC** | Register, login, refresh rotation + reuse detection, logout, global guards, RBAC decorators, seeded staff accounts; login and register screens, token interceptor, route guards | U-01 | 2 | 1 | 3 |
+| **2 — Catalogue** | Services / packages / add-ons CRUD, search, filter, sort, pagination; catalogue page and minimal admin forms | U-03, 16 | 1.5 | 1 | 2.5 |
+| **3 — Availability** | Seeded cities with capacity, lazy slots, the public state view (`available` / `half` / `full`); the month grid | U-04 | 1.5 | 0.5 | 2 |
+| **4 — Pricing & orders** | Pure pricing, quote, create order (order code, snapshot, opening invoice `/01`), my orders, cancel, staff order search; **email outbox, worker and the "order created" template**; booking wizard (4 steps), my-orders and staff-order screens | U-05, 06, 07, 09, 11 | 3 | 2 | 5 |
+| **5 — Payments & date lock** | Proof upload with private serving, approve / reject, **`settlePayment` with row locks**, per-payment invoices, concurrency tests, payment emails; the upload form and the staff verification queue | U-08, 12 | 3 | 1.5 | 4.5 |
+| **8 — Hardening & submission** | Coverage ≥ 70 % (target 80 %), security checklist (§6.5) walked line by line, seed demo data, README, final design-doc pass (unbuilt stories removed), packaging, **video**, `youtube.link` | – | 3.5 (combined) | | 3.5 |
+
+**Total ≈ 23 dev-days.** The Essentials cover all five core technical requirements: CRUD REST (U-16, U-06), email (order
+created, proof submitted, payment approved or rejected), file upload (U-08), JWT auth with RBAC (U-01) and search,
+filter and pagination (U-03, U-07, U-11), with **11 user stories** where the PDF asks for 6.
+
+**Phase 6, the Should bundle (optional).** Built only with time that is actually ahead of plan, **in this order**:
+
+| # | Item | Story | d |
+|---|---|---|---|
+| 1 | Void a payment (admin only; the operator gets `403`) | U-20 (first half) | 0.5 |
+| 2 | Expire unpaid orders after 48 h, with the email | U-23 | 1 |
+| 3 | Password reset by email | U-02 | 0.8 |
+| 4 | Staff cancel, extend and reactivate | U-14 | 1 |
+| 5 | Staff calendar: block / unblock dates, real counts | U-13 | 1.5 |
+| 6 | Balance-due reminders | U-24 | 0.7 |
+| 7 | Several images per service | U-16 (images) | 1 |
+| 8 | Cities and capacity admin screen | U-17 | 0.5 |
+
+**Phase 7, the Could stories (not planned):** U-10 profile edit · U-15 staff-created orders · U-18 vouchers · U-19 staff
+management and invite · U-21 dashboard · U-22 audit log · U-25 weekly summary · U-26 live updates · admin hold-date
+(U-20, second half) · artwork polish beyond placeholders.
+
+Any Should or Could story that is not built is removed from the submitted version of this document (§2.1).
 
 ### 11.2 Calendar to the Deadline
 
-**Due Mon 21 Dec 2026, 23:59:59** through NZ LMS, as one file of at most 10 MB (D4). From Tue 27 Oct that is **55 days, 40 of
-them weekdays.** **Internal target: submit Fri 18 Dec.** An LMS upload, an unlisted YouTube video that is still processing, or a
-packaging mistake must not be allowed to decide the outcome (R21).
+**Due Mon 21 Dec 2026, 23:59:59** through NZ LMS, as one file of at most 10 MB (D4). From Tue 27 Oct that is 55 days.
+**Internal target: submit Fri 18 Dec.** An LMS upload, an unlisted YouTube video that is still processing, or a packaging
+mistake must not be allowed to decide the outcome (R21).
 
-**Scope baseline.** Must + Should stories. The Could stories (U-15 staff-created orders, U-18 vouchers, U-25 weekly summary, U-26
-live updates, dashboard charts, staff invite by email) are stretch. This is the recommended answer to Q6: the full scope does not
-fit a normal student week, while the baseline fits at about five full days a week.
+**The author's availability (Q9, 2026-10-27):** a job Monday to Thursday that leaves **1–2 hours** a day for the project; one
+class on Friday, otherwise mostly free; weekends partly taken by events; no exams known.
 
-| Phase | Plan (dev-days) | Planned finish | What is demonstrable on that date |
-|---|---|---|---|
-| 0 | 4 | Fri 30 Oct | Compose stack up; E2E harness and coverage gate green; lock spike proven |
-| 1 | 4 | Thu 5 Nov | Register, login, refresh, `401`/`403` matrix, password-reset email |
-| 2 | 5 | Thu 12 Nov | Catalogue CRUD, search/filter/sort, validated image upload |
-| 3 | 4 | Wed 18 Nov | **Checkpoint A.** City calendar with states; staff blocks and counts |
-| 4 | 6 | Thu 26 Nov | Quote, booking wizard, order + opening invoice, order history |
-| 5 | 6 | Fri 4 Dec | **Checkpoint B: feature freeze.** Proof upload → approve → date locks; concurrency test green |
-| 6 | 3 | Wed 9 Dec | Every email through the outbox; expiry and reminder jobs |
-| 7 (lite) | 2 | Fri 11 Dec | **Checkpoint C: code freeze.** Counts, due-list, audit viewer |
-| 8 | 4 | Thu 17 Dec | Coverage and security pass; README; packaging dry-run (Mon 14 Dec); video recorded and uploaded |
-| Buffer | – | Fri 18 – Mon 21 Dec | **Submit Fri 18 Dec.** The rest is slack |
+| Scenario | Weekly pattern | Hours | Dev-days / week | By Fri 18 Dec (≈ 7.4 weeks) |
+|---|---|---|---|---|
+| Event-heavy: no free weekend | 2 h × 4 + Friday 6 h | ≈ 14 | ≈ 2.3 | ≈ 17 |
+| **The answers taken literally** | 1.5 h × 4 + Friday 5 h + one weekend day 6 h | ≈ 17 | ≈ 2.8 | ≈ 21 |
+| **What the Essentials need** | 2 h × 4 + Friday 6 h + one full weekend day 6 h | ≈ 20 | ≈ 3.3 | ≈ 25 |
 
-Dates assume full working days on weekdays only (Tue 27 Oct is day 1); weekends are slack, not plan. The plan uses **38 of the 40
-weekdays**, so one lost weekday is absorbed and two are not. Exam weeks and other courses' deadlines are not accounted for (Q9, R22).
+The earlier, broader plan (≈ 38 dev-days) fits none of these rows, which is why the plan is the Essentials (≈ 23). **They fit
+only at ≈ 3.3 dev-days a week.** At the literal 2.8 they need the cut ladder (§11.4, rungs 1–5) from the start (Q10).
 
-**What the available time allows** (≈ 7.4 weeks from 27 Oct to the Fri 18 Dec target):
+Calendar at 3.3 dev-days a week (Mon–Thu 2 h each, Friday 6 h, one weekend day 6 h; Tue 27 Oct is day 1):
 
-| Full days per week | Dev-days by 18 Dec | What fits |
-|---|---|---|
-| 3 | ≈ 22 | Not enough for the payment core (Phases 0–5 alone need ≈ 29). Re-scope before starting |
-| 4 | ≈ 30 | Just under the payment core plus hardening (≈ 33): needs cuts to UI polish and to Phases 6–7, with no slack |
-| 5 | ≈ 37 | **The baseline**, with 0–2 days of slack |
-| 6–7 | ≈ 44–52 | The baseline plus chosen Could stories |
+| Phase | Plan d | Cumulative d | Planned finish | Demonstrable on that date |
+|---|---|---|---|---|
+| 0 | 2.5 | 2.5 | Sat 31 Oct | Compose stack up; E2E harness and coverage gate green; lock spike proven |
+| 1 | 3 | 5.5 | Sat 7 Nov | Register, login, silent refresh, `401` / `403` matrix |
+| 2 | 2.5 | 8 | Fri 13 Nov | Catalogue CRUD; search, filter, sort; `409` on deleting a referenced row |
+| 3 | 2 | 10 | Mon 16 Nov | **Pace gate A.** A city's month with correct states; no counts in the public response |
+| 4 | 5 | 15 | Fri 27 Nov | Wizard → order + opening invoice → "order created" email in Mailpit; order history |
+| 5 | 4.5 | 19.5 | Sat 5 Dec | **Pace gate B: feature freeze.** Proof → approve → date locks → next customer sees `full`; concurrency test green |
+| 8 | 3.5 | 23 | Sat 12 Dec | **Code freeze.** Coverage and security pass, README, packaging dry-run, video recorded |
+| Slack | ≈ 2.3 | – | Mon 14 – Fri 18 Dec | Video uploaded, **submit Fri 18 Dec.** Sat 19, Sun 20 and Mon 21 Dec stay spare |
+
+Phase 8 in detail: Mon 7 – Thu 10 Dec coverage and the security checklist; Fri 11 Dec README, design-document pass and a
+packaging dry-run; Sat 12 Dec record the video. The slack covers a re-record and about two weekends lost to events.
 
 ### 11.3 Phase Definitions of Done
 
@@ -1014,40 +1058,50 @@ A phase is done when its stories can be demonstrated live **and** its tests are 
 | Phase | Done when |
 |---|---|
 | 0 | `pnpm test:e2e` passes against `fotompel_test` with a trivial test; `pnpm test:cov` fails if coverage < 70 %; the spike shows two concurrent transactions on one slot resolving to exactly one winner |
-| 1 | A customer registers, logs in, refreshes silently, and logs out; every protected route returns `401` without a token and `403` for the wrong role; a reused refresh token revokes its family; reset and invite emails appear in Mailpit |
-| 2 | Admin creates a service with three images; a visitor finds it by search, price filter and sort; an oversize and a fake-PNG upload are refused with `413` / `400` |
-| 3 | A visitor sees a city's month with correct colours (capacity 2 shows `half`); staff block a date and see real counts; the public response contains no counts |
-| 4 | A customer completes the wizard and receives an order code, an opening invoice and an email; a tampered `price` is rejected; the order list filters and paginates |
-| 5 | Customer uploads a proof; staff approve; the date locks at exactly `dp_required`; the next customer sees it `full`; `concurrency.e2e-spec.ts` passes repeatedly; operator `403` on void |
-| 6 | Every event in §8.2 produces exactly one email; killing the SMTP server loses nothing and delivery resumes on restart; expiry skips orders with pending proofs |
-| 7 | Dashboard figures equal hand-computed fixtures; audit rows cannot be altered, even by SQL `UPDATE` |
-| 8 | Fresh clone → `docker compose up` → seed → README steps work; coverage report meets the target; the video covers every shipped story |
+| 1 | A customer registers, logs in, refreshes silently and logs out; every protected route returns `401` without a token and `403` for the wrong role; a reused refresh token revokes its family |
+| 2 | An admin creates a service with packages and add-ons; a visitor finds it by search, price filter and sort; deleting a referenced row returns `409 IN_USE` |
+| 3 | A visitor sees a city's month with correct states (capacity 2 shows `half`); the public response contains no counts |
+| 4 | A customer completes the wizard and receives an order code, an opening invoice and an email; a tampered `price` is rejected; the order list filters and paginates; another customer's order is `403` |
+| 5 | A customer uploads a proof; staff approve; the date locks at exactly `dp_required`; the next customer sees it `full`; `concurrency.e2e-spec.ts` passes repeatedly; a fake PNG is `400`, an oversize file `413`, another customer's proof `403`; the payment emails appear in Mailpit |
+| 6 (each item) | Ships with its tests; nothing from the bundle is merged without them |
+| 8 | Fresh clone → `docker compose up` → seed → README steps work; coverage meets the target; the archive is ≤ 10 MB (target under 5 MB); the video covers every shipped story |
 
-### 11.4 Checkpoints & Cut Line
+### 11.4 Pace Gates & Cut Ladder
 
-**Checkpoints** (dates from §11.2):
+**Pace gates.** Log hours, divide by 6, and compare the cumulative dev-days every Sunday evening with the target for the pace
+the Essentials need (3.3 a week):
 
-| | When | If behind |
+| Sunday | 1 Nov | 8 Nov | 15 Nov | 22 Nov | 29 Nov | 6 Dec | 13 Dec |
+|---|---|---|---|---|---|---|---|
+| Cumulative target (d) | 3.0 | 6.3 | 9.7 | 13.0 | 16.3 | 19.7 | 23.0 |
+
+Rules:
+- **More than 1.5 dev-days behind at any gate → take the next rung of the ladder at once**, not at the next gate.
+- **Gate B (Sat 5 Dec) is the feature freeze.** Nothing new starts after it. Should items may use only time that is genuinely
+  ahead of the cumulative target, and **Phase 8 starts no later than Mon 7 Dec** whatever the state of the bundle.
+
+**Cut ladder** (top-down; each rung leaves a coherent product; the savings are estimates):
+
+| # | Cut | Saves (d) |
 |---|---|---|
-| **A** | end of Phase 3, Wed 18 Nov | More than 2 days behind → trim the Phase 2/3 UI now (plain tables, no calendar niceties) instead of later |
-| **B — feature freeze** | end of Phase 5, Fri 4 Dec | Phase 5 not done → reduce Phase 7 to the due-list and Phase 6 to order, payment and password-reset emails. **Nothing new starts after B** except a Could story that is already half-built |
-| **C — code freeze** | end of Phase 7, Fri 11 Dec | Phase 8 only: tests, coverage, security checklist, README, packaging, video. No features |
+| 1 | Admin catalogue forms → demonstrate catalogue CRUD in Swagger | 0.7 |
+| 2 | Month grid → a plain list of dates with state badges | 0.4 |
+| 3 | Per-payment invoices → the opening invoice plus one "paid" invoice | 0.6 |
+| 4 | Booking wizard 4 steps → 3 | 0.4 |
+| 5 | "Payment rejected" email | 0.3 |
+| 6 | Customer cancel (U-09) as API only | 0.3 |
+| 7 | Staff order list UI → Swagger | 0.7 |
 
-**If still behind, remove from the bottom up; each removal leaves a coherent product:**
+Rungs 1–5 save ≈ 2.4 d, bringing the Essentials to ≈ 20.6, which just fits the literal 2.8 a week (≈ 21 by 18 Dec). Rungs 6–7
+(≈ 1 d more) are the last resort.
 
-1. U-26 live updates · weekly summary (U-25) · Tompel polish · charts
-2. Audit viewer UI → keep the table and `GET` · expiry reminder at 24 h · admin hold-date (U-20, second half)
-3. Balance-reminder emails → keep the due-list
-
-The Could stories U-15, U-18 and staff invite are outside the baseline already, so they are never "cut", only never started.
-
-**Never cut:** the date-lock transaction and its concurrency test · server-side pricing · the RBAC matrix and its `401`/`403`
-tests · file upload with validation · the E2E journey · email for order, payment and password reset. These *are* the project.
+**Never cut:** the date-lock transaction and its concurrency test · server-side pricing · the RBAC matrix and its `401` / `403`
+tests · payment-proof upload with validation · the E2E journey · the emails for order and payment. These *are* the project.
 
 ### 11.5 Submission Checklist (PDF §1.3 and the LMS)
 
 ☐ Source code, no secrets, `.env.example` present · ☐ `README` with run and test steps · ☐ Coverage report ≥ 70 % ·
-☐ This document updated to match what was built (unbuilt Could stories removed) · ☐ Video: **live demo of each user story,
+☐ This document updated to match what was built (unbuilt stories removed) · ☐ Video: **live demo of each user story,
 explanation of the source code, face visible throughout** · ☐ Uploaded to YouTube as **unlisted** and opened in a private
 window to confirm it plays · ☐ `youtube.link` file containing the URL · ☐ **One archive, ≤ 10 MB.**
 
@@ -1055,12 +1109,14 @@ window to confirm it plays · ☐ `youtube.link` file containing the URL · ☐ 
 
 - Build the archive from a **committed, clean tree** with `git archive --format=zip -o fotompel-submission.zip HEAD`. It contains
   only tracked files, so `node_modules/`, `.env`, `storage/` uploads, `coverage/` and build output cannot leak in or inflate it.
+  **A `.gitignore` must exist before the first line of code is committed.**
 - Commit `pnpm-lock.yaml` so the grader's `pnpm install` reproduces the same dependencies. Commit no binaries beyond a few small
   images; seed images are generated or tiny.
-- **Check the archive's size at the end of every phase** (target under 2 MB), not on the last day.
-- **Dry-run on Mon 14 Dec:** unzip into an empty folder, follow only the README (`pnpm install`, `docker compose up`, migrate,
+- **Check the archive's size at the end of every phase** (target under 5 MB, artwork at most 3 MB of it), not on the last day.
+- **Dry-run on Fri 11 Dec:** unzip into an empty folder, follow only the README (`pnpm install`, `docker compose up`, migrate,
   seed, run the tests), and confirm it works with no files from the working copy.
 - `youtube.link` sits at the archive root. Upload the archive to NZ LMS by **Fri 18 Dec**, then confirm the LMS shows it.
+
 
 ---
 
@@ -1068,7 +1124,7 @@ window to confirm it plays · ☐ `youtube.link` file containing the URL · ☐ 
 
 | # | Risk | Likelihood | Impact | Mitigation | Caught by |
 |---|---|---|---|---|---|
-| **R1** | **Scope exceeds the time available.** 26 stories, 18 tables, full UI, solo | **High** | Unfinished core, or a rushed demo | Tiered stories; a baseline pre-trimmed to ≈ 38 dev-days (§11.2); checkpoints A–C and the cut line (§11.4); vertical slices so something always runs; feature freeze after Phase 5 | Phase Definitions of Done |
+| **R1** | **Scope exceeds the time available.** 26 stories, 18 tables, full UI, solo | **High** | Unfinished core, or a rushed demo | Tiered stories; the plan is pre-trimmed to the Essentials, ≈ 23 dev-days (§11.1); weekly pace gates and a pre-agreed cut ladder (§11.4); vertical slices so something always runs; feature freeze after Phase 5 | Phase Definitions of Done |
 | **R2** | **I cannot explain code I did not write.** The grading criterion is understanding "almost every line" | **Medium-high** | Marks lost despite working software | Hand-write or fully walk through the core (auth, pricing, `settlePayment`, guards); keep dependencies few (custom guard over Passport, hand-written magic-byte check); keep a short `NOTES.md` of "why" per module; rehearse the video module by module | Phase reviews; video rehearsal |
 | **R3** | **Double-booking under concurrent requests.** The central technical risk | Medium | Two customers promised one slot | Order-row then slot-row `FOR UPDATE`; count under the lock; DB `CHECK`s; spike in Phase 0; `concurrency.e2e-spec.ts` run repeatedly | Phase 0 spike; Phase 5 |
 | **R4** | **Price tampering** via the API | High if unmitigated | Invoices for Rp 1 | Selection-only input; `forbidNonWhitelisted`; one pure pricing function used by quote and create; explicit test | Phase 4 |
@@ -1081,15 +1137,15 @@ window to confirm it plays · ☐ `youtube.link` file containing the URL · ☐ 
 | **R11** | **Coverage discovered below 70 % at the end** | Medium | Requirement missed | Threshold enforced from Phase 0; tests are part of each phase's Definition of Done | Every phase |
 | **R12** | **Email failure or flakiness during the demo** | Medium | Embarrassing, not fatal | Outbox with retry; Mailpit locally; a pre-recorded fallback; test with a stub transport | Phase 6; pre-recording check |
 | **R13** | **Windows/native tooling problems** (argon2 prebuilds, Docker Desktop, line endings) | Medium | Lost days in Phase 0 | Verify the toolchain on day 1; fallback to `bcryptjs` and a locally installed Postgres; `.gitattributes` for LF | Phase 0 |
-| **R14** | **PhotoJo client material or secrets leak** into the repository or video: bank account, address, copy, `.env`, real prices | Medium | Breach of a client's trust; a public YouTube video cannot be fully retracted | Fictional seed and company data; nothing copied from PhotoJo's repo; `.env` git-ignored; scrub the screen before recording; confirm who owns the Tompel artwork before reuse | Phase 8 review |
+| **R14** | **PhotoJo client material or secrets leak** into the repository or video: bank account, address, copy, `.env`, real prices | Medium | Breach of a client's trust; a public YouTube video cannot be fully retracted | Fictional seed and company data; nothing copied from PhotoJo's repo; `.env` git-ignored; scrub the screen before recording; artwork is author-provided (D8), and PhotoJo's client-branded files stay out | Phase 8 review |
 | **R15** | **Frontend time sink**: the least-graded part eats the schedule | **Medium-high** | Less time for tests and the core | Off-the-shelf UI kit; no custom design system; every screen justified by a user story; backend-first within each phase | Phase budgets |
 | **R16** | **Scheduler misbehaves**: runs during tests, or twice | Low | Flaky tests, duplicate emails | Cron disabled under test; jobs are plain methods; advisory lock; `dedupe_key` | Phase 6 |
-| **R17** | **Complexity is judged lower than hoped** | Medium | Smaller bonus | Pitch §1.5 to the lecturer early (Q2); lean into the concurrency, state machine and RBAC depth rather than feature count | Before Phase 1 |
+| **R17** | **Complexity is judged lower than hoped** | Medium | Smaller bonus | The pre-approval pitch was skipped (D10), so there is no early signal and §1.5 is the only complexity argument: lean into the concurrency, state machine and RBAC depth rather than feature count, and make them visible in the video | Not caught early; accepted |
 | **R18** | **A pending proof races with expiry**: the customer has paid, the sweep expires the order | Medium | Customer paid and the order lapsed | Sweep skips orders with a pending payment; explicit test; reactivation exists as a backstop | Phase 6 |
 | **R19** | **Wizard state lost mid-flow** (refresh, accidental close) | Medium | Abandoned booking | Persist to `sessionStorage` per step; nothing server-side exists until the final step | Phase 4 |
 | **R20** | **Capacity assumption wrong** (a city can really serve more) | Medium | Real demand refused | Capacity is data (`locations`, per-date override), not code | Phase 3 |
-| **R21** | **The submission fails at the last hour.** The archive is over 10 MB, contains secrets or `node_modules`, lacks `youtube.link`, or the YouTube video is still processing; the LMS is slow near the deadline | Medium | A late or invalid submission despite finished work | Build the archive with `git archive` from a clean commit (§11.5); check its size every phase; no large assets; submit Fri 18 Dec, three days early; dry-run "unzip, follow the README" on Mon 14 Dec | Every phase; Phase 8 |
-| **R22** | **The calendar assumes about five full working days a week.** Exams and other courses' deadlines take days out | **Medium-high** | The baseline stops fitting, and the pressure lands on tests and the video | Q9 pins the real number; checkpoints A–C trigger cuts early; the baseline is already trimmed; weekends are slack, not plan | Checkpoint A (18 Nov) |
+| **R21** | **The submission fails at the last hour.** The archive is over 10 MB, contains secrets or `node_modules`, lacks `youtube.link`, or the YouTube video is still processing; the LMS is slow near the deadline | Medium | A late or invalid submission despite finished work | Build the archive with `git archive` from a clean commit (§11.5); check its size every phase; artwork at most 3 MB as SVG/WebP (D8); submit Fri 18 Dec, three days early; dry-run "unzip, follow the README" on Mon 14 Dec | Every phase; Phase 8 |
+| **R22** | **The pace the plan needs (≈ 3.3 dev-days a week) is above what the author's schedule literally gives (≈ 2.8).** A job Monday to Thursday, a Friday class and weekends taken by events, with December possibly a busy event month | **High** | The Essentials do not fit, and the pressure lands on tests and the video | Front-load the hard phases; weekly pace gates and the cut ladder decided in advance (§11.4); nothing new after the Gate B feature freeze; the ≈ 2.3 days of slack cover about two lost weekends | Pace gate every Sunday |
 
 ---
 
@@ -1102,14 +1158,15 @@ These need an answer from you. Answers marked **before Phase 0** change what get
 | # | Question | Why it matters | Recommendation | Needed by |
 |---|---|---|---|---|
 | ~~**Q1**~~ | ~~What is the submission and presentation deadline?~~ | — | ✅ **Resolved 2026-10-27 (LMS page): Mon 21 Dec 2026, 23:59:59, one file ≤ 10 MB** (D4). §11.2 is rebased on it | — |
-| **Q2** | **Will you ask the lecturer to confirm the custom project and its complexity?** The PDF invites questions and says complexity is assessed | The +5/+10 bonus depends on it, and a "no" is much cheaper to learn now | Yes: send a one-paragraph pitch (§1.1) plus the §1.5 table | Before Phase 1 |
+| ~~**Q2**~~ | ~~Will you ask the lecturer to confirm the custom project and its complexity?~~ | — | ✅ **Declined 2026-10-27 (author, D10).** No early feedback; §1.5 stands as the document's own complexity case (R17) | — |
 | ~~**Q3**~~ | ~~Which frontend framework?~~ | — | ✅ **Resolved 2026-10-27 (author): React**, with Vite and TypeScript (D5) | — |
 | ~~**Q4**~~ | ~~Is Docker Desktop available?~~ | — | ✅ **Resolved 2026-10-27 (author): yes, it works** (D6) | — |
-| **Q5** | **UI and email language: Indonesian, English, or both?** | The product's customers are Indonesian (+62 numbers, Rupiah) and PhotoJo's voice is Indonesian; the graders read an English PDF | **Indonesian customer-facing copy, English code, docs and API**, unless the lecturer prefers English throughout | Before Phase 4 |
-| **Q6** | **Full scope or the baseline?** Full ≈ 41–53 dev-days; baseline ≈ 38 (Could stories left out, dashboard lite) | R1, R22: 55 days is only 40 weekdays, so the full scope does not fit | **Baseline**, with the Could stories as stretch, governed by the checkpoints (§11.4) | Before Phase 0 |
-| **Q7** | **Mascot and brand assets.** Do you own the Tompel artwork in PhotoJo's `tompelmode` folder, and do you want to reuse it? Do you want a logo? | R14: provenance of assets; the name is yours to use, but check whether another business already trades as "FotoMpel" before commissioning a logo | Reuse only art you made; otherwise a simple wordmark and one illustration | Before Phase 8 |
-| **Q8** | **Repository.** Name and NRP are in the header ✅. Should this folder become a git repository, with a private GitHub remote? It is not one today | The LMS takes one file ≤ 10 MB and `git archive` builds it from tracked files only (§11.5); history is evidence of your own work and an undo for every change | **Yes to `git init`** here (the repo root is `X02/`, separate from PhotoJo's repo); **yes to a private remote** as a backup. Commit per phase | Before Phase 0 |
-| **Q9** | **How many full working days a week can you really give this, and when are your other deadlines and exams?** | §11.2 assumes about five a week; the baseline stops fitting below about four | Tell me the number and any blocked dates, and I will re-plan §11.2 | Before Phase 0 |
+| ~~**Q5**~~ | ~~UI and email language~~ | — | ✅ **Resolved 2026-10-27 (author): Bahasa Indonesia** for the UI and customer-facing emails (D7). Code, API and this document stay in English | — |
+| **Q6** | **Which scope?** Full design ≈ 41–53 dev-days · the earlier baseline ≈ 38 · **Essentials ≈ 23** | R1, R22: your schedule gives ≈ 2.8 dev-days a week (§11.2), so only the Essentials come close | **Essentials**, with the Should bundle only from time that is genuinely ahead of plan (§11.1) | Before Phase 0 |
+| ~~**Q7**~~ | ~~Mascot and brand assets~~ | — | ✅ **Resolved 2026-10-27 (author, D8):** the author provides the artwork as the UI takes shape; placeholders until then. Still worth a quick search that no business already trades as "FotoMpel" before a logo is finalised | — |
+| ~~**Q8**~~ | ~~Repository~~ | — | ✅ **Resolved 2026-10-27 (author, D9):** `X02/` is a git repository. A private remote as a backup is optional and can be added any time. Commit per phase | — |
+| ~~**Q9**~~ | ~~How much time a week?~~ | — | ✅ **Answered 2026-10-27 (author):** a job Monday to Thursday that leaves 1–2 h a day; Friday has one class and is mostly free; weekends partly taken by events; no exams known. That is ≈ 2.8 dev-days a week (§11.2), and §11 is re-planned on it | — |
+| **Q10** | **Can you lift the pace to ≈ 3.3 dev-days a week** (2 h on every work day, all of Friday, one full weekend day), **or should the plan start on the cut ladder (§11.4)?** Is December a busy event month for you? | The Essentials need 3.3; your answers literally give 2.8. A busy December makes the back half of the plan the riskiest | Aim for 3.3 and track it at the Sunday pace gates; if the first two gates are missed, take ladder rungs 1–5 at once | Before Phase 0 |
 
 ### 13.2 Technical decisions (defaults proposed)
 
@@ -1139,7 +1196,8 @@ Each default stands unless you change it by the "needed by" phase (D3).
 | **O20** | Repo structure | two folders · pnpm workspace | **Two plain folders**, each with its own `package.json`; no monorepo tooling to explain | Phase 0 |
 | **O21** | Frontend styling | Tailwind CSS · a component library · plain CSS | **Tailwind** plus a small set of hand-made components, to keep dependencies explainable | Phase 0 |
 | **O22** | Seed data | fictional catalogue · PhotoJo's real prices | **Fictional** (R14): three services × three packages, four add-ons, three cities (capacity 2 / 1 / 1), one admin, one operator, two customers | Phase 0 |
+| **O23** | Tone of the Indonesian copy | informal *kamu* · formal *Anda* | **Informal, friendly *kamu***, in the spirit of PhotoJo's voice; fixed in the strings module and the email templates before Phase 4 | Phase 4 |
 
 ---
 
-*End of document. Implementation has not begun; Phase 0 is ready to start once Q8 and Q9 are answered.*
+*End of document. Implementation has not begun; Phase 0 is ready to start once Q10 is answered.*
