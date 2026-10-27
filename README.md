@@ -1,0 +1,84 @@
+# FotoMpel
+
+Event-service booking platform: customers book a photobooth (or video booth) for a date and a city,
+pay a deposit or in full, and receive numbered invoices; staff verify payments and run the calendar.
+Final project for *Pemrograman Berbasis Kerangka Kerja* (X02).
+
+- **Backend:** NestJS 11, TypeScript, PostgreSQL (TypeORM), tested with Jest and Supertest
+- **Frontend:** React, Vite, Tailwind CSS (the UI is in Bahasa Indonesia)
+- **Design and decisions:** [TECHNICAL_DESIGN.md](TECHNICAL_DESIGN.md)
+
+## Prerequisites
+
+- Node.js 22 or newer
+- pnpm 12 (the version pinned in each `package.json`)
+- Docker Desktop
+
+## Run it
+
+```bash
+# 1. PostgreSQL (dev and test) and Mailpit, from the repository root
+docker compose up -d
+
+# 2. Backend
+cd backend
+pnpm install
+cp .env.example .env
+pnpm migration:run
+pnpm start:dev          # API: http://localhost:3000/api/v1   docs: http://localhost:3000/api/docs
+
+# 3. Frontend (second terminal)
+cd frontend
+pnpm install
+pnpm dev                # http://localhost:5173
+```
+
+| Service | Address |
+|---|---|
+| Frontend | http://localhost:5173 |
+| API | http://localhost:3000/api/v1 |
+| Swagger UI | http://localhost:3000/api/docs |
+| Mailpit (every email the API sends) | http://localhost:8025 |
+| PostgreSQL, development | `localhost:5433`, database `fotompel` |
+| PostgreSQL, test (in memory) | `localhost:5434`, database `fotompel_test` |
+
+## Test it
+
+Run these in `backend/`:
+
+| Command | What it does |
+|---|---|
+| `pnpm test` | Unit tests. No database needed. |
+| `pnpm test:e2e` | End-to-end tests against the real test database (`docker compose up -d db-test`). |
+| `pnpm test:cov` | Both, with coverage. **Fails if any figure drops below 70 %.** The report is in `backend/coverage/`. |
+| `pnpm lint` · `pnpm typecheck` | ESLint, and `tsc` over source and tests. |
+
+The end-to-end tests never read `backend/.env`, and refuse to run against any database whose name
+does not end in `_test`. `backend/test/spikes/` holds a throw-away experiment from Phase 0 (see
+TECHNICAL_DESIGN.md §5.4); it is deleted once Phase 5 has the real concurrency test.
+
+## Database migrations
+
+The schema only ever changes through migrations (`synchronize` is off).
+
+```bash
+pnpm migration:generate src/database/migrations/<Name>   # diff the entities against the database
+pnpm migration:run                                       # apply pending migrations
+pnpm migration:revert                                    # undo the last one
+```
+
+## Notes
+
+- **pnpm 12 blocks dependency build scripts** until they are approved. The decisions are recorded in
+  `backend/pnpm-workspace.yaml`; the three it denies are optional native fallbacks or telemetry.
+- The test database lives in memory, so restarting its container wipes it; every e2e run re-applies the migrations.
+- Everything in `docker-compose.yml` is for local development only: throwaway passwords, ports bound to `127.0.0.1`.
+
+## Submission archive
+
+The LMS takes one file of at most 10 MB. Build it from committed files only, so `node_modules`, `.env`
+and uploads cannot get in:
+
+```bash
+git archive --format=zip -o fotompel-submission.zip HEAD
+```

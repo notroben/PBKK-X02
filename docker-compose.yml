@@ -1,0 +1,51 @@
+# Local development stack for FotoMpel. Everything here is for the author's machine only:
+# the credentials are throwaway values, and every port is bound to 127.0.0.1 so nothing is
+# reachable from the network. Host ports avoid PostgreSQL's default 5432 on purpose, so this
+# stack can run next to other Docker projects.
+name: fotompel
+
+services:
+  # Development database. Data survives restarts (named volume below).
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: fotompel
+      POSTGRES_PASSWORD: fotompel
+      POSTGRES_DB: fotompel
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fotompel -d fotompel"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Test database. Its data lives in memory: fast, and wiped whenever the container restarts.
+  # The name must end in _test; the backend refuses to run its tests against anything else.
+  db-test:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: fotompel
+      POSTGRES_PASSWORD: fotompel
+      POSTGRES_DB: fotompel_test
+    ports:
+      - "127.0.0.1:5434:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fotompel -d fotompel_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Catches every email the backend sends. Web UI: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:1025:1025" # SMTP
+      - "127.0.0.1:8025:8025" # web UI
+
+volumes:
+  db-data:
