@@ -1,0 +1,18 @@
+# Normalise line endings to LF in the repository and in the working tree
+* text=auto eol=lf
+
+# Binary files: never convert
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.woff2 binary
+
+# Windows scripts need CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Left out of the submission archive built with `git archive`
+final-project.pdf export-ignore

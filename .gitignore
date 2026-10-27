@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Secrets: commit .env.example, never the real file
+.env
+.env.*
+!.env.example
+
+# Uploaded and generated files
+/backend/storage/
+coverage/
+dist/
+build/
+.vite/
+*.tsbuildinfo
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Local Docker data
+.docker-data/
+postgres-data/
+
+# Submission archive: built with `git archive`, never committed
+*.zip
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Claude Code local settings
+.claude/settings.local.json
