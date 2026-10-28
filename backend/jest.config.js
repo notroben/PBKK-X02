@@ -32,6 +32,7 @@ module.exports = {
     'src/**/*.ts',
     '!src/main.ts', // starts the real server; the tests start their own
     '!src/database/data-source.ts', // entry point for the TypeORM CLI only
+    '!src/database/seeds/run-seed.ts', // entry point for `pnpm seed` only; the seeds themselves are tested
     '!src/database/migrations/**', // generated schema changes, exercised by every e2e run
     '!**/*.spec.ts',
   ],

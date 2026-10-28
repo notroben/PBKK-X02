@@ -9,15 +9,19 @@ import {
   Matches,
   Max,
   Min,
+  MinLength,
   validateSync,
   type ValidationError,
 } from 'class-validator';
+import { DURATION_PATTERN } from '../common/utils/duration';
 
 export enum NodeEnv {
   Development = 'development',
   Test = 'test',
   Production = 'production',
 }
+
+const GENERATE_SECRET_COMMAND = `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`;
 
 /** "true" and "false" are the only booleans an environment variable can spell. Anything else is left alone so @IsBoolean() rejects it. */
 function toBoolean({ value }: { value: unknown }): unknown {
@@ -77,6 +81,24 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(1)
   THROTTLE_LIMIT: number = 100;
+
+  /** Signs access tokens. No default on purpose: a guessable secret would let anyone mint a token. */
+  @MinLength(32, {
+    message: `JWT_SECRET is required and must be at least 32 characters; generate one with: ${GENERATE_SECRET_COMMAND}`,
+  })
+  JWT_SECRET: string;
+
+  @Matches(DURATION_PATTERN, {
+    message:
+      'JWT_ACCESS_TTL must be a number and a unit (s, m, h, d), such as 15m',
+  })
+  JWT_ACCESS_TTL: string = '15m';
+
+  @Matches(DURATION_PATTERN, {
+    message:
+      'JWT_REFRESH_TTL must be a number and a unit (s, m, h, d), such as 7d',
+  })
+  JWT_REFRESH_TTL: string = '7d';
 }
 
 /** The database name in a postgres URL, or "" when the URL cannot be parsed. */

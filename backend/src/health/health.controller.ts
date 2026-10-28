@@ -5,9 +5,11 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { DataSource } from 'typeorm';
+import { Public } from '../auth/decorators/public.decorator';
 import { AppException } from '../common/exceptions/app.exception';
 
 @ApiTags('health')
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(private readonly dataSource: DataSource) {}

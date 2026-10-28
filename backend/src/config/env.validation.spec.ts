@@ -7,10 +7,14 @@ import {
 
 const DEV_URL = 'postgres://fotompel:fotompel@localhost:5433/fotompel';
 const TEST_URL = 'postgres://fotompel:fotompel@localhost:5434/fotompel_test';
+const SECRET = 'a-secret-that-is-at-least-32-characters-long';
+
+/** The two settings that have no default. */
+const REQUIRED = { DATABASE_URL: DEV_URL, JWT_SECRET: SECRET };
 
 describe('validateEnv', () => {
-  it('fills in a default for everything except DATABASE_URL', () => {
-    const env = validateEnv({ DATABASE_URL: DEV_URL });
+  it('fills in a default for everything except DATABASE_URL and JWT_SECRET', () => {
+    const env = validateEnv(REQUIRED);
 
     expect(env).toMatchObject({
       NODE_ENV: NodeEnv.Development,
@@ -20,12 +24,15 @@ describe('validateEnv', () => {
       SWAGGER_ENABLED: true,
       THROTTLE_TTL_MS: 60_000,
       THROTTLE_LIMIT: 100,
+      JWT_SECRET: SECRET,
+      JWT_ACCESS_TTL: '15m',
+      JWT_REFRESH_TTL: '7d',
     });
   });
 
   it('converts the strings an environment provides into numbers, booleans and lists', () => {
     const env = validateEnv({
-      DATABASE_URL: DEV_URL,
+      ...REQUIRED,
       PORT: '4000',
       SWAGGER_ENABLED: 'false',
       THROTTLE_LIMIT: '5',
@@ -42,9 +49,37 @@ describe('validateEnv', () => {
   });
 
   it('stops with a readable message when DATABASE_URL is missing', () => {
-    expect(() => validateEnv({})).toThrow(
+    expect(() => validateEnv({ JWT_SECRET: SECRET })).toThrow(
       /Invalid environment configuration:[\s\S]*DATABASE_URL must be a postgres:\/\//,
     );
+  });
+
+  describe('JWT_SECRET', () => {
+    it('is required, and the message says how to generate one', () => {
+      expect(() => validateEnv({ DATABASE_URL: DEV_URL })).toThrow(
+        /JWT_SECRET is required[\s\S]*randomBytes/,
+      );
+    });
+
+    it('must be at least 32 characters', () => {
+      expect(() =>
+        validateEnv({ ...REQUIRED, JWT_SECRET: 'x'.repeat(31) }),
+      ).toThrow(/JWT_SECRET/);
+      expect(() =>
+        validateEnv({ ...REQUIRED, JWT_SECRET: 'x'.repeat(32) }),
+      ).not.toThrow();
+    });
+
+    it('is not echoed back in the error', () => {
+      let message = '';
+      try {
+        validateEnv({ ...REQUIRED, JWT_SECRET: 'too-short-secret' });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+
+      expect(message).not.toContain('too-short-secret');
+    });
   });
 
   it.each([
@@ -63,10 +98,18 @@ describe('validateEnv', () => {
     ],
     ['an empty CORS list', { CORS_ORIGINS: ' , ' }, /CORS_ORIGINS/],
     ['a rate limit of zero', { THROTTLE_LIMIT: '0' }, /THROTTLE_LIMIT/],
+    [
+      'an access lifetime without a unit',
+      { JWT_ACCESS_TTL: '15' },
+      /JWT_ACCESS_TTL/,
+    ],
+    [
+      'a refresh lifetime in weeks',
+      { JWT_REFRESH_TTL: '1w' },
+      /JWT_REFRESH_TTL/,
+    ],
   ])('rejects %s', (_name, overrides, expected) => {
-    expect(() => validateEnv({ DATABASE_URL: DEV_URL, ...overrides })).toThrow(
-      expected,
-    );
+    expect(() => validateEnv({ ...REQUIRED, ...overrides })).toThrow(expected);
   });
 
   it('reports every problem at once, not just the first', () => {
@@ -80,19 +123,20 @@ describe('validateEnv', () => {
     expect(message).toContain('PORT');
     expect(message).toContain('THROTTLE_LIMIT');
     expect(message).toContain('DATABASE_URL');
+    expect(message).toContain('JWT_SECRET');
   });
 
   describe('the test database guard', () => {
     it('lets NODE_ENV=test use a database named *_test', () => {
       expect(() =>
-        validateEnv({ NODE_ENV: 'test', DATABASE_URL: TEST_URL }),
+        validateEnv({ ...REQUIRED, NODE_ENV: 'test', DATABASE_URL: TEST_URL }),
       ).not.toThrow();
     });
 
     it('refuses NODE_ENV=test on any other database, and names it without printing the password', () => {
       let message = '';
       try {
-        validateEnv({ NODE_ENV: 'test', DATABASE_URL: DEV_URL });
+        validateEnv({ ...REQUIRED, NODE_ENV: 'test' });
       } catch (error) {
         message = (error as Error).message;
       }
@@ -104,7 +148,7 @@ describe('validateEnv', () => {
 
     it('does not apply outside tests', () => {
       expect(() =>
-        validateEnv({ NODE_ENV: 'production', DATABASE_URL: DEV_URL }),
+        validateEnv({ ...REQUIRED, NODE_ENV: 'production' }),
       ).not.toThrow();
     });
   });

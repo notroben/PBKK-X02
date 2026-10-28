@@ -24,7 +24,11 @@ docker compose up -d
 cd backend
 pnpm install
 cp .env.example .env
+#    Open .env and fill in JWT_SECRET (at least 32 characters, never committed).
+#    This prints a good one:
+node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
 pnpm migration:run
+pnpm seed               # the demo accounts below; safe to run again
 pnpm start:dev          # API: http://localhost:3000/api/v1   docs: http://localhost:3000/api/docs
 
 # 3. Frontend (second terminal)
@@ -41,6 +45,19 @@ pnpm dev                # http://localhost:5173
 | Mailpit (every email the API sends) | http://localhost:8025 |
 | PostgreSQL, development | `localhost:5433`, database `fotompel` |
 | PostgreSQL, test (in memory) | `localhost:5434`, database `fotompel_test` |
+
+## Demo accounts
+
+`pnpm seed` creates these (fictional people). They all share one password, **`Tompel-2026-demo`**, which is public on
+purpose: the accounts exist only on a developer's machine, and the seed refuses to run when `NODE_ENV=production`.
+
+| Role | Email | What it can do |
+|---|---|---|
+| admin | `admin@fotompel.test` | everything staff can, plus the admin-only actions |
+| operator | `operator@fotompel.test` | day-to-day staff work; refused (`403`) on admin-only routes |
+| customer | `budi@example.com`, `sari@example.com` | book and pay; refused (`403`) on `/staff` and `/admin` routes |
+
+To try the API by hand, open Swagger UI, call `POST /auth/login`, copy the `accessToken` and press **Authorize**.
 
 ## Test it
 

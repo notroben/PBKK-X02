@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import type { DataSourceOptions } from 'typeorm';
+import { SnakeNamingStrategy } from './snake-naming.strategy';
 
 /** Globs want forward slashes, and Windows paths use backslashes. */
 function toGlob(...segments: string[]): string {
@@ -18,6 +19,7 @@ export function buildDataSourceOptions(url: string): DataSourceOptions {
     entities: [toGlob(__dirname, '..', '**', '*.entity.{ts,js}')],
     migrations: [toGlob(__dirname, 'migrations', '*.{ts,js}')],
     migrationsTableName: 'migrations',
+    namingStrategy: new SnakeNamingStrategy(),
     synchronize: false,
     // Generated UUID keys default to PostgreSQL's built-in gen_random_uuid() (PostgreSQL 13+).
     // Without these two lines TypeORM would silently install the uuid-ossp extension instead.

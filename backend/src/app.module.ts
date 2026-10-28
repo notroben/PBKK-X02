@@ -3,12 +3,15 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from './auth/auth.module';
+import { ClockModule } from './common/clock/clock.module';
 import {
   type EnvironmentVariables,
   validateEnv,
 } from './config/env.validation';
 import { buildDataSourceOptions } from './database/data-source-options';
 import { HealthModule } from './health/health.module';
+import { UsersModule } from './users/users.module';
 
 type Config = ConfigService<EnvironmentVariables, true>;
 
@@ -41,10 +44,15 @@ type Config = ConfigService<EnvironmentVariables, true>;
         retryDelay: 1000,
       }),
     }),
+    ClockModule,
+    UsersModule,
+    AuthModule,
     HealthModule,
   ],
   providers: [
-    // Rate limiting applies to every route unless a route opts out.
+    // Rate limiting applies to every route unless a route opts out. It is declared here, in the
+    // root module, so it runs before the authentication guards that AuthModule adds: a flood of
+    // requests without a token is throttled, not just rejected.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
 })

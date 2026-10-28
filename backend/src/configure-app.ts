@@ -5,13 +5,14 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { HttpAdapterHost, Reflector } from '@nestjs/core';
+import cookieParser from 'cookie-parser';
+import type { NextFunction, Request, Response } from 'express';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { API_PREFIX } from './common/http/api-prefix';
 import { securityHeaders } from './common/http/security-headers';
 import { setupSwagger } from './common/swagger/setup-swagger';
 import { validationExceptionFactory } from './common/validation/validation-errors';
 import { type EnvironmentVariables, NodeEnv } from './config/env.validation';
-
-export const API_PREFIX = 'api/v1';
 
 /**
  * Everything that sits around the controllers: URL prefix, security headers, CORS, validation,
@@ -27,9 +28,20 @@ export function configureApp(app: INestApplication): void {
   app.setGlobalPrefix(API_PREFIX);
 
   app.use(securityHeaders(nodeEnv === NodeEnv.Production));
+  // Reads the Cookie header into `request.cookies`; the refresh token travels in one.
+  app.use(cookieParser());
+  // What the auth routes answer (tokens, the signed-in profile) must never be kept by a browser
+  // cache or a proxy. Scoped to /auth, so public pages and images can still be cached later.
+  app.use(
+    `/${API_PREFIX}/auth`,
+    (_request: Request, response: Response, next: NextFunction) => {
+      response.setHeader('Cache-Control', 'no-store');
+      next();
+    },
+  );
 
   // Only the listed frontend origins may call the API from a browser. `credentials` lets the
-  // browser send the refresh-token cookie (Phase 1).
+  // browser send the refresh-token cookie.
   app.enableCors({
     origin: config.get('CORS_ORIGINS', { infer: true }),
     credentials: true,

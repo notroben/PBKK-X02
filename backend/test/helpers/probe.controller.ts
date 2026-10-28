@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpStatus, Post } from '@nestjs/common';
 import { Exclude, Type } from 'class-transformer';
 import { IsEmail, IsInt, Min } from 'class-validator';
+import { Public } from '../../src/auth/decorators/public.decorator';
 import { AppException } from '../../src/common/exceptions/app.exception';
 
 export class ProbeBody {
@@ -24,7 +25,9 @@ class ProbeAccount {
  * Routes that exist only so the tests can exercise the request pipeline (validation, the error
  * shape, serialisation, rate limiting) before the first real feature does. Tests register it
  * through `createTestApp({ controllers: [ProbeController] })`; the app itself never loads it.
+ * Public, because it tests the pipeline around a route, not the authentication in front of it.
  */
+@Public()
 @Controller('probe')
 export class ProbeController {
   @Post('validate')
