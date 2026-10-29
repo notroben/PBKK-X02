@@ -6,30 +6,37 @@ import { id } from '../i18n/id.ts'
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-md px-3 py-2 text-sm font-medium ${
-    isActive
-      ? 'bg-amber-100 text-amber-900'
-      : 'text-stone-600 hover:bg-stone-100'
+    isActive ? 'bg-accent-soft text-accent' : 'text-stone-600 hover:bg-stone-100'
   }`
 
 /** The frame around every page: header with navigation, the page itself, and a footer. */
 export function RootLayout() {
   const { status, user, logout } = useAuth()
   const isStaff = user?.role === 'operator' || user?.role === 'admin'
+  const isAdmin = user?.role === 'admin'
 
   return (
     <div className="flex min-h-screen flex-col bg-stone-50 text-stone-900">
       <header className="border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3">
           <Link to="/" aria-label={id.brand}>
             <Logo />
           </Link>
-          <nav className="flex items-center gap-1">
+          <nav className="flex flex-wrap items-center gap-1">
             <NavLink to="/" end className={navLinkClass}>
               {id.nav.home}
+            </NavLink>
+            <NavLink to="/katalog" className={navLinkClass}>
+              {id.nav.catalogue}
             </NavLink>
             {isStaff && (
               <NavLink to="/staf" className={navLinkClass}>
                 {id.nav.staff}
+              </NavLink>
+            )}
+            {isAdmin && (
+              <NavLink to="/admin/katalog" className={navLinkClass}>
+                {id.nav.admin}
               </NavLink>
             )}
             {status === 'anonymous' && (
@@ -44,9 +51,7 @@ export function RootLayout() {
             )}
             {user && (
               <>
-                <span className="hidden px-3 text-sm text-stone-500 sm:inline">
-                  {user.fullName}
-                </span>
+                <span className="hidden px-3 text-sm text-stone-500 sm:inline">{user.fullName}</span>
                 <button
                   type="button"
                   onClick={() => void logout()}

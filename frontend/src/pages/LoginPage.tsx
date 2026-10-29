@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth.ts'
 import { Button } from '../components/Button.tsx'
 import { TextField } from '../components/TextField.tsx'
+import { TextLink } from '../components/TextLink.tsx'
 import { messageForError } from '../i18n/errors.ts'
 import { id } from '../i18n/id.ts'
 
@@ -61,16 +61,13 @@ export function LoginPage() {
           value={password}
           onChange={(event) => setPassword(event.target.value)}
         />
-        <Button type="submit" busy={busy}>
+        <Button type="submit" busy={busy} wide>
           {busy ? id.auth.loginBusy : id.auth.loginSubmit}
         </Button>
       </form>
 
       <p className="mt-6 text-sm text-stone-600">
-        {id.auth.noAccount}{' '}
-        <Link to="/daftar" className="font-medium text-amber-700 hover:underline">
-          {id.nav.register}
-        </Link>
+        {id.auth.noAccount} <TextLink to="/daftar">{id.nav.register}</TextLink>
       </p>
     </section>
   )

@@ -1,11 +1,15 @@
 import { createBrowserRouter } from 'react-router-dom'
 import { GuestOnly, RequireAuth, RequireRole } from './auth/guards.tsx'
 import { RootLayout } from './layouts/RootLayout.tsx'
+import { CatalogPage } from './pages/CatalogPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
 import { RegisterPage } from './pages/RegisterPage.tsx'
+import { ServicePage } from './pages/ServicePage.tsx'
 import { StaffHomePage } from './pages/StaffHomePage.tsx'
+import { AdminCataloguePage } from './pages/admin/AdminCataloguePage.tsx'
+import { AdminServicePage } from './pages/admin/AdminServicePage.tsx'
 
 /**
  * Every page renders inside RootLayout's <Outlet />. Route paths are in Indonesian because users
@@ -18,6 +22,8 @@ export const router = createBrowserRouter([
     element: <RootLayout />,
     children: [
       { index: true, element: <HomePage /> },
+      { path: 'katalog', element: <CatalogPage /> },
+      { path: 'layanan/:slug', element: <ServicePage /> },
       {
         element: <GuestOnly />,
         children: [
@@ -31,6 +37,13 @@ export const router = createBrowserRouter([
           {
             element: <RequireRole roles={['operator', 'admin']} />,
             children: [{ path: 'staf', element: <StaffHomePage /> }],
+          },
+          {
+            element: <RequireRole roles={['admin']} />,
+            children: [
+              { path: 'admin/katalog', element: <AdminCataloguePage /> },
+              { path: 'admin/katalog/layanan/:serviceId', element: <AdminServicePage /> },
+            ],
           },
         ],
       },

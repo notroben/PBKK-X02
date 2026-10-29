@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from './auth/auth.module';
+import { CatalogueModule } from './catalogue/catalogue.module';
 import { ClockModule } from './common/clock/clock.module';
 import {
   type EnvironmentVariables,
@@ -47,6 +48,7 @@ type Config = ConfigService<EnvironmentVariables, true>;
     ClockModule,
     UsersModule,
     AuthModule,
+    CatalogueModule,
     HealthModule,
   ],
   providers: [

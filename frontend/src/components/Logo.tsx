@@ -6,7 +6,7 @@ export function Logo() {
     <span className="inline-flex items-center gap-2 text-lg font-bold tracking-tight">
       <span
         aria-hidden="true"
-        className="grid size-8 place-items-center rounded-lg bg-amber-500 text-white"
+        className="grid size-8 place-items-center rounded-lg bg-accent text-white"
       >
         F
       </span>

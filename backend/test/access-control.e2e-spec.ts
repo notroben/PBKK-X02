@@ -262,6 +262,9 @@ describe('Access control (e2e)', () => {
       'POST /api/v1/auth/register',
       'POST /api/v1/auth/login',
       'POST /api/v1/auth/refresh',
+      'GET /api/v1/services',
+      'GET /api/v1/services/{slug}',
+      'GET /api/v1/packages',
       'GET /api/v1/probe/public',
     ]);
 

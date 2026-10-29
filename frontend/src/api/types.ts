@@ -16,6 +16,12 @@ export interface AuthResponse {
   user: SessionUser
 }
 
+/** What every list endpoint answers with: one page of items, and where it sits in the whole list. */
+export interface Paginated<T> {
+  data: T[]
+  meta: { page: number; limit: number; total: number; totalPages: number }
+}
+
 /** One broken rule on one field, from a `VALIDATION_FAILED` answer. */
 export interface FieldIssue {
   field: string

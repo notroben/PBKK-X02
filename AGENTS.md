@@ -5,7 +5,7 @@ run it). This file holds only what an agent needs to work safely and quickly, an
 
 ## Where things live
 
-- **`TECHNICAL_DESIGN.md`** is the contract: scope, decisions (§1.2, D1–D16), schema, rules, roadmap (§11). Read the
+- **`TECHNICAL_DESIGN.md`** is the contract: scope, decisions (§1.2, D1–D17), schema, rules, roadmap (§11). Read the
   relevant section before building a phase. It is also the author's study material for the demo video, so it describes *what
   was built and why*, never how an agent worked.
 - **This file** is the home for working notes, tooling traps and the agent backlog. If a fact only helps whoever edits the
@@ -53,6 +53,12 @@ writing a long line; the lint config includes Prettier.
   for types (`verbatimModuleSyntax`), explicit `.ts`/`.tsx` extensions in imports.
 - UUID keys use `gen_random_uuid()`; keep `uuidExtension: 'pgcrypto'` and `installExtensions: false` (D12).
 - Transactions that claim a date stay at `READ COMMITTED` (D13). `REPEATABLE READ` silently oversells.
+- Frontend lint (`oxlint`) enforces React's rules and is clean today; keep it clean. Calling `setState` inside an effect and
+  incomplete dependency lists are warnings: use `useAsync` (load data) and `useDebouncedDraft` (search boxes) in `src/lib/`, which
+  already solve both, and "adjust state while rendering" (see `AddonRulesSection`) to follow a changed prop.
+- The accent colour is theme tokens in `frontend/src/index.css` (D17). Write `bg-accent`, `text-accent`, `hover:bg-accent-hover`,
+  never a colour name such as `amber`. Buttons: `Button` (`variant`, `size`, `wide`), `ButtonLink` and `TextLink`; their styles are
+  in `buttonStyles.ts`.
 
 ## Conventions
 
@@ -64,6 +70,19 @@ writing a long line; the lint config includes Prettier.
 - DTOs go through the global `ValidationPipe` (`whitelist` + `forbidNonWhitelisted`); the client never sends `role`, `status`
   or a price. Free text uses `@CleanText()`; emails `@NormaliseEmail()`; phones `@NormaliseWhatsapp()` + `@IsWhatsapp()`.
 - Responses are built field by field (`UserProfileDto.from`), never by returning an entity. `password_hash` is `select: false`.
+- **Optional body fields use `@MayBeOmitted()`, not `@IsOptional()`.** `@IsOptional()` lets `null` through to the database, where a
+  NOT NULL column turns it into a `500`. Only a nullable column (`maxQty`) may use `@IsOptional()`. Query DTOs may use it, since a
+  query string cannot carry `null`. A PATCH applies `onlyDefined(dto)`: the DTO instance has every declared field, `undefined` when
+  the request left it out.
+- **Lists:** extend `PaginationQueryDto`, answer `paginated(data, total, query)`, document with `@ApiPaginatedResponse(Dto)`. Every
+  `ORDER BY` ends with the row's id, or two rows with equal keys can swap between pages. Put search text through `escapeLike()`.
+- **Let the database refuse, then translate.** Unique indexes and foreign keys are named, and a service catches the violation
+  (`isUniqueViolation(error, NAME)`, `isForeignKeyViolation(error)`) and throws the `AppException` (`SLUG_TAKEN`, `IN_USE`). A
+  look-before-you-leap check is wrong under concurrency. Delete rules are in design §4.3 (RESTRICT means `IN_USE`).
+- Money is a `bigint` column with `rupiahColumn` (the driver returns bigints as strings) and `MAX_PRICE` bounds it on input.
+- Frontend: a page loads data with `useAsync(load, key)` (the key names the request) and shows `LoadError` when it fails; an admin
+  form reads the API's refusals with `problemsFrom` and clears a field's complaint when it is typed in (`withoutField`). A message
+  for a field goes in `id.errors.fields[field][code]`, or in `id.errors.anyField[code]` when any field may break that rule.
 - Entities are `*.entity.ts` (picked up by glob). Columns are camelCase in TypeScript and snake_case in the database. Schema changes
   only through migrations. TypeORM cannot declare expression indexes: write them by hand and mark the entity `synchronize: false`.
   After `migration:run`, `migration:generate` must report *no changes*.
@@ -71,8 +90,9 @@ writing a long line; the lint config includes Prettier.
 ## Testing practice
 
 - One `*.e2e-spec.ts` per feature, built on `test/helpers/`: `createTestApp()` (returns `app`, `dataSource`, `clock`,
-  `resetThrottle`), `resetDatabase()`, `createUser()` in `factories.ts`, `accessTokenFor()` / `logIn()` in `auth.ts`,
-  `FakeClock`. Call `resetThrottle()` and `resetDatabase()` in `beforeEach`.
+  `resetThrottle`), `resetDatabase()`, `createUser()`, `createService()`, `createPackage()`, `createAddon()` and `offerAddon()` in
+  `factories.ts`, `accessTokenFor()` / `logIn()` in `auth.ts`, `FakeClock`. Call `resetThrottle()` and `resetDatabase()` in
+  `beforeEach`.
 - **Adding a public route means adding it to `PUBLIC_ROUTES` in `test/access-control.e2e-spec.ts`**; that sweep fails on any
   route that is open without being listed, and on any `/staff` or `/admin` route a customer can reach.
 - **A test is not trusted until it has failed.** After writing a security or concurrency test, break the code on purpose and
@@ -80,20 +100,32 @@ writing a long line; the lint config includes Prettier.
   not prove a lock exists: hold a row lock from a second connection instead (see the "row lock" test in `auth.e2e-spec.ts`).
 - Anything that touches login, cookies or the SPA's session also gets a real-browser check. Drive Chrome over the DevTools
   Protocol with a throw-away Node script (Node 22 has a global `WebSocket`; Chrome is at `C:\Program Files\Google\Chrome\Application\chrome.exe`;
-  use a scratch `--user-data-dir`). Keep such scripts out of the repo. Afterwards delete the accounts and sessions the check created in
-  the dev database, stop the servers, and kill only the Chrome processes you started: the author's own browser may be open.
+  use a scratch `--user-data-dir`). Keep such scripts out of the repo. Afterwards delete the accounts, sessions and catalogue rows the
+  check created in the dev database (tag them, e.g. `P2CHECK`, so one query finds them), stop the servers, and kill only the Chrome
+  processes you started: the author's own browser may be open.
+- Traps when scripting a browser: `POST /auth/login` allows 5 a minute per account, so log in through the API once and reuse the
+  token (start the API with `THROTTLE_LIMIT=5000 node dist/main` to lift only the global limit). Waiting for the text `1 paket`
+  also matches `21 paket`: wait for an element's exact text. Opening the same URL again keeps `history.state`, so a login page can
+  send you back where the last redirect came from; start each login from the home page.
 
 ## Demo data
 
-`pnpm seed` creates admin, operator and two customers (password in the README). It is idempotent and refuses `NODE_ENV=production`.
-Later phases add their seeds to `src/database/seeds/run-seed.ts` (catalogue, cities).
+`pnpm seed` creates admin, operator and two customers (password in the README) and the demo catalogue (three services, nine
+packages, four add-ons). It is idempotent, never overwrites what an admin edited, and refuses `NODE_ENV=production`. Later phases
+add their seeds to `src/database/seeds/run-seed.ts` (cities in Phase 3).
 
 ## Backlog for later phases (agent notes, not design)
 
-- Phase 2: Helmet sends `Cross-Origin-Resource-Policy: same-origin`; relax it for the public service-image route. Add catalogue
-  factories next to `createUser`. First real `/admin/**` routes arrive: confirm the access sweep covers them.
+- Phase 3 (availability): seed the three cities (capacity 2 / 1 / 1) in `run-seed.ts`, and add the WIB helpers (`todayWib`,
+  `addDays`) in `common/utils/wib-time.ts` with table-driven tests at 23:59 and 00:01 WIB. Its public routes go in `PUBLIC_ROUTES`;
+  the public state response must carry no counts.
+- Phase 4 reads the catalogue to price an order. Keep `PricingModule` as pure functions that take catalogue rows, with no database
+  access, and let `OrdersModule` load the rows (export what it needs from `CatalogueModule`). An order copies code, label and price.
+- Service images (Should, Phase 6 item 7) need `files` and `service_images`, multer, and `sharp` (check `pnpm view sharp type exports`
+  first). Helmet sends `Cross-Origin-Resource-Policy: same-origin`; relax it for the public image route only.
 - Per-route throttles still to add with `@Throttle` (design §6.5): quote 60/min, create order 10/h per user, proof upload 10/h
   per user. Per-user limits need a `getTracker` that reads the user id.
+- Admin pages are in the main bundle, not lazy-loaded. Fine at this size; split by route if the bundle grows.
 - Phase 4 introduces the email outbox; Phase 6 adds a refresh-token cleanup job and `invited` status if U-19 is built.
 - A failed auto-login right after a successful registration shows the login error although the account exists (rare); revisit
   if it ever shows up in the demo.

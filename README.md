@@ -28,7 +28,7 @@ cp .env.example .env
 #    This prints a good one:
 node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
 pnpm migration:run
-pnpm seed               # the demo accounts below; safe to run again
+pnpm seed               # the demo accounts and catalogue below; safe to run again
 pnpm start:dev          # API: http://localhost:3000/api/v1   docs: http://localhost:3000/api/docs
 
 # 3. Frontend (second terminal)
@@ -53,11 +53,24 @@ purpose: the accounts exist only on a developer's machine, and the seed refuses 
 
 | Role | Email | What it can do |
 |---|---|---|
-| admin | `admin@fotompel.test` | everything staff can, plus the admin-only actions |
+| admin | `admin@fotompel.test` | everything staff can, plus the admin-only actions, such as managing the catalogue |
 | operator | `operator@fotompel.test` | day-to-day staff work; refused (`403`) on admin-only routes |
 | customer | `budi@example.com`, `sari@example.com` | book and pay; refused (`403`) on `/staff` and `/admin` routes |
 
 To try the API by hand, open Swagger UI, call `POST /auth/login`, copy the `accessToken` and press **Authorize**.
+
+## What to look at
+
+`pnpm seed` also creates a fictional catalogue: three services (Photobooth Klasik, Video Booth 360°, GIF Booth) with three
+packages each, and four add-ons. Updating from an earlier phase? Run `pnpm migration:run` and `pnpm seed` again.
+
+| Screen | Address | Who |
+|---|---|---|
+| Home, with the services | http://localhost:5173/ | anyone |
+| Catalogue: search, filter by service, duration and price, sort, pages | http://localhost:5173/katalog | anyone |
+| One service: its packages and the add-ons it offers | http://localhost:5173/layanan/photobooth-klasik | anyone |
+| Catalogue admin: services, packages, add-ons and which service offers which | http://localhost:5173/admin/katalog | admin only |
+| Register and log in | http://localhost:5173/daftar · /masuk | anyone |
 
 ## Test it
 

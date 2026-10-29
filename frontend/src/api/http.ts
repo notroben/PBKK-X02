@@ -23,9 +23,14 @@ interface RequestOptions {
   body?: unknown
   /** False for calls made before signing in, where a 401 means "wrong password", not "token expired". */
   auth?: boolean
+  /** Lets the caller cancel the call, for example when the answer is no longer wanted. */
+  signal?: AbortSignal
 }
 
-async function send(path: string, { method = 'GET', body, auth = true }: RequestOptions): Promise<Response> {
+async function send(
+  path: string,
+  { method = 'GET', body, auth = true, signal }: RequestOptions,
+): Promise<Response> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const token = getAccessToken()
@@ -38,8 +43,11 @@ async function send(path: string, { method = 'GET', body, auth = true }: Request
       body: body === undefined ? undefined : JSON.stringify(body),
       // Lets the browser send and store the refresh cookie on these cross-origin calls.
       credentials: 'include',
+      signal,
     })
-  } catch {
+  } catch (error) {
+    // A call cancelled on purpose is not a network failure: let the caller recognise it and move on.
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
     throw new ApiError(0, 'NETWORK_ERROR', 'The server could not be reached')
   }
 }

@@ -1,5 +1,11 @@
+import { applyDecorators } from '@nestjs/common';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { registerDecorator, type ValidationOptions } from 'class-validator';
+import {
+  registerDecorator,
+  ValidateIf,
+  type ValidationOptions,
+} from 'class-validator';
 import { isValidWhatsapp, normaliseWhatsapp } from '../utils/phone';
 
 /**
@@ -44,6 +50,31 @@ export const HasDigit = createValidator(
 );
 
 /**
+ * Marks a body field that may be left out (a field of a PATCH, or a create field with a default).
+ * It is used instead of class-validator's `@IsOptional()`, which also waves `null` through: a
+ * `{ "name": null }` would then reach the database and fail there as a 500. Here only a missing
+ * field is skipped; a field that is present must pass its checks, so `null` is a 400.
+ */
+export const MayBeOmitted = () =>
+  applyDecorators(
+    ValidateIf((_object, value) => value !== undefined),
+    ApiPropertyOptional(),
+  );
+
+/**
+ * A name that is safe inside a URL: lower-case letters and digits, with single hyphens between
+ * them (`photobooth-klasik`). Used for service slugs and for package and add-on codes, which
+ * appear in addresses and are what an order refers to.
+ */
+export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export const IsSlug = createValidator(
+  'INVALID_SLUG',
+  'must be lower-case letters and digits, joined by single hyphens',
+  (value) => typeof value === 'string' && SLUG_PATTERN.test(value),
+);
+
+/**
  * Applies `change` to string values only. Anything else passes through untouched so that the
  * type validators (`@IsString()`, `@IsEmail()`) reject it, instead of this crashing on a number.
  */
@@ -62,6 +93,22 @@ export const CleanText = () =>
     text
       .replace(/\p{Cc}+/gu, ' ')
       .replace(/\s+/g, ' ')
+      .trim(),
+  );
+
+/**
+ * Free text that may run over several lines (a description). Control characters other than the
+ * line break become spaces, Windows line endings become plain ones, spaces at the end of a line
+ * go, three or more line breaks in a row become two, and the ends are trimmed. Like CleanText it
+ * only removes junk; the text is still escaped wherever it is shown.
+ */
+export const CleanMultilineText = () =>
+  mapStrings((text) =>
+    text
+      .replace(/\r\n?/g, '\n')
+      .replace(/(?!\n)\p{Cc}/gu, ' ')
+      .replace(/ +\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
       .trim(),
   );
 

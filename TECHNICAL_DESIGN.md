@@ -1,7 +1,7 @@
 # FotoMpel — Technical Design: Event Service Booking Platform
 
-> **Version:** 0.4 (Phases 0 and 1 built)
-> **Last Updated:** 2026-10-27
+> **Version:** 0.5 (Phases 0, 1 and 2 built)
+> **Last Updated:** 2026-10-29
 > **Course:** [X02] Final Project — Framework Programming (Pemrograman Berbasis Kerangka Kerja), ITS Informatics
 > **Project type:** 💡 Custom Project (individual)
 > **Deadline:** Mon 21 Dec 2026, 23:59:59 — one file, ≤ 10 MB, uploaded to NZ LMS (`[X02] The Final Project`)
@@ -30,7 +30,7 @@
 
 ## 0. Status & Relationship to the PhotoJo Design
 
-**Status:** 🚧 **v0.4. Phases 0 (foundation) and 1 (authentication and RBAC) are built and verified; Phases 2–8 are not.** Sections 1–12 describe the design; every choice that is
+**Status:** 🚧 **v0.5. Phases 0 (foundation), 1 (authentication and RBAC) and 2 (the catalogue) are built and verified; Phases 3–8 are not.** Sections 1–12 describe the design; every choice that is
 not yet confirmed is listed in §13 with a recommended default. **Where an open decision has no answer by the
 phase that needs it, its recommendation becomes the decision.**
 
@@ -83,6 +83,7 @@ requests, and keep every invoice a frozen, auditable record.
 | **D14** | Authentication libraries | **`@nestjs/jwt` 11**: version 12 is ESM-only, the same trap as D11, found by installing it. **`argon2`** runs from its bundled Windows prebuild, so its install script is denied in `pnpm-workspace.yaml` (R13 closed). **`cookie-parser`** reads the refresh cookie. No Passport | 2026-10-27, found in Phase 1 |
 | **D15** | Where the tokens live | The access token is **in JavaScript memory only**. The refresh token is a cookie `fm_refresh`: `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth`, and `Secure` only when `NODE_ENV=production` (plain `http://localhost` cannot carry it). A non-secret "this browser had a session" hint in `localStorage` lets a first-time visitor skip the silent refresh | 2026-10-27, Phase 1 (O2) |
 | **D16** | Refresh-token reuse stays strict | Presenting a rotated token revokes its whole family, with **no grace window**: a grace window would let a thief who refreshed first keep the newest token. The cost is that two uses at once look like theft, so the browser serialises its own refreshes (one request per tab, a Web Lock across tabs). Measured in real Chrome: without the lock 2 of 4 simultaneous reloads lost a session, with it 0 of 4 | 2026-10-27, found in Phase 1 |
+| **D17** | Accent colour | A near-black charcoal, **`#333740`**, because Tompel is a tuxedo cat. It is four theme tokens (`--color-accent`, `-hover`, `-soft`, `-muted`) in `frontend/src/index.css`, and components say `bg-accent`, never a colour name, so the palette changes in one place when the artwork arrives | 2026-10-29, author (asked for `#333333` or `#333740`; `#333740` was used) |
 
 ### 1.3 Glossary
 
@@ -321,7 +322,7 @@ tests call, so tests exercise the same pipeline as production):**
 | Serialisation | `ClassSerializerInterceptor` + `@Exclude()` so `passwordHash` can never leave the API |
 | Audit | `AuditService.record()` called *inside* the same transaction as the change it describes |
 | Clock | An injectable `Clock` provider (`now()`), so every time rule is testable |
-| Pagination | Shared `PaginationQueryDto` and `Paginated<T>` envelope `{ data, meta: { page, limit, total, totalPages } }` |
+| Pagination | Shared `PaginationQueryDto` and `Paginated<T>` envelope `{ data, meta: { page, limit, total, totalPages } }`. Built in Phase 2 (`src/common/pagination/`): `page` is capped at 10 000 and `limit` at 100, so an absurd page is a `400` and not a database error |
 
 ### 3.4 Repository Layout
 
@@ -338,7 +339,7 @@ X02/
 │   ├── src/
 │   │   ├── main.ts · app.module.ts · configure-app.ts
 │   │   ├── config/                  ← env.validation.ts (fails fast on a bad .env)
-│   │   ├── common/                  ← clock/, exceptions/, filters/, http/, swagger/, utils/ (phone, duration), validation/ now; dto, utils (money, wib-time) later
+│   │   ├── common/                  ← clock/, exceptions/, filters/, http/, pagination/, swagger/, utils/ (phone, duration, money, like, defined), validation/ now; utils/wib-time later
 │   │   ├── database/                ← data-source-options.ts (shared), data-source.ts (CLI), snake-naming.strategy.ts, pg-errors.ts, migrations/, seeds/ (run-seed.ts, seed-users.ts)
 │   │   └── auth/ users/ catalogue/ locations/ availability/ pricing/ vouchers/
 │   │       orders/ payments/ invoices/ files/ mail/ tasks/ dashboard/ audit/ health/
@@ -486,6 +487,24 @@ password reset (Phase 6), and `invited_by` for staff invitations (U-19). What th
 | **`files`** | `owner_id`, `kind`, `visibility`, `original_name`, `stored_name` (**random UUID + extension, unique**), `mime`, `size_bytes`, `sha256`, `deleted_at` |
 | **`service_images`** | `service_id`, `file_id` unique, `alt`, `sort_order` |
 | **`vouchers`** | `code` unique (stored upper-case), `kind`, `value`, `min_subtotal`, `max_uses` (null = unlimited), `used_count`, `service_id` (null = any), `starts_at`, `ends_at`, `is_active`. `CHECK (max_uses IS NULL OR used_count <= max_uses)` |
+
+**As built (Phase 2).** `services`, `packages`, `addons` and `service_addons` exist (migration `CreateCatalogue`). `files`,
+`service_images` and `vouchers` do not: service images are a Should item (Phase 6, item 7), so no upload code exists yet. In
+code the entities are `EventService` (table `services`) and `ServicePackage` (table `packages`), so they are never mistaken for a
+Nest service class or the reserved word `package`. What the table above does not show:
+
+- Prices are `bigint` columns read through a transformer (`src/common/utils/money.ts`), because the driver returns a bigint as a
+  string. A stored value that a number could not hold exactly is refused, not rounded. The API caps a price at Rp 1.000.000.000.
+- `CHECK`s: price ≥ 0 (packages and add-ons), `duration_hours` from 1 to 24, `max_qty` null or at least 1. Unique and named:
+  `services.slug`, `addons.code` and `(packages.service_id, packages.code)`, so the API can tell which of them a lost race broke
+  (`SLUG_TAKEN`, `ADDON_CODE_TAKEN`, `PACKAGE_CODE_TAKEN`).
+- **What "referenced" means for `IN_USE` (§5.1).** `packages.service_id` and `service_addons.addon_id` are `ON DELETE RESTRICT`;
+  `service_addons.service_id` is `CASCADE`, because a service's rules are its own. So a service that has packages, and an add-on
+  that a service still offers, cannot be deleted: the foreign key refuses and the API answers `409 IN_USE`. A rule that only records
+  "not offered" (`is_enabled = false`) is not a use, and deleting the add-on removes those rules in the same transaction. A package
+  can always be deleted, because nothing points at it: an order copies its code, label and price (§2.3).
+- `service_addons` has a row for each add-on the admin has made a decision about. The admin screen sends every add-on each time,
+  offered or not, so the "top tier only" choice survives switching an add-on off and on again.
 
 #### Availability
 
@@ -856,6 +875,25 @@ explicitly, and E2E tests cover each case (§10).
 | `POST /admin/services/:id/images` | admin | multipart, up to 8 files |
 | `PATCH /admin/services/:id/images/order` · `DELETE /admin/services/:id/images/:imageId` | admin | reorder, remove |
 
+**As built (Phase 2).** What differs from, or adds to, the catalogue table above:
+
+- `GET /services` is a *summary* for drawing cards (`slug`, `name`, `tagline`, `startingPrice`, `packageCount`); the packages and the
+  add-ons come with `GET /services/:slug`. Images are not built (they are a Should item).
+- The admin needs reads that the table leaves out, because a switched-off service is invisible to the public routes:
+  `GET /admin/services`, `GET /admin/services/:id` (the service with *all* its packages, and every add-on with this service's rule
+  for it) and `GET /admin/addons`, each paginated and searchable with `q`.
+- `GET /packages`: `q` is split into words (at most five), and every word must be found in the package name, the service name or
+  its tagline, ignoring case. `%`, `_` and `\` in a search are the characters themselves, not wildcards. `priceMin` and `priceMax` are
+  inclusive, and `priceMin > priceMax` is `400 INVALID_PRICE_RANGE`. Every sort ends with the package id, so paging never repeats
+  or skips an item. Only active packages of active services appear; a service that is switched off and one that does not exist
+  both answer `404 SERVICE_NOT_FOUND`, so a visitor cannot tell them apart.
+- Every write rejects unknown fields (`id`, `createdAt`, a package's `serviceId`) and rejects `null` for a field that cannot be
+  empty. class-validator's `@IsOptional()` waves `null` through, and it would then fail in the database as a `500`; body fields use
+  `@MayBeOmitted()` instead (`src/common/validation/decorators.ts`). A `PATCH` applies only the fields that were sent
+  (`onlyDefined`); `maxQty: null` is the one `null` that means something ("no cap").
+- `PUT /admin/services/:id/addons` replaces the whole set in one transaction, after locking the service row, so two admins saving
+  at once take turns. An add-on that does not exist is caught by the foreign key (`404 ADDON_NOT_FOUND`) and nothing changes.
+
 **Locations & availability**
 
 | Method · Path | Access | Notes |
@@ -986,6 +1024,16 @@ together present one refresh token twice, which the server rightly treats as the
 check the same rules as the API (password, WhatsApp) before sending, and show the API's error codes as Bahasa sentences. A
 placeholder `/staf` page exists so the role guard has something to guard, until the staff screens arrive in Phase 4.
 
+**As built (Phase 2).** `/katalog` is the catalogue (search, service, hours, price range, sort, pages), `/layanan/:slug` is one
+service, and `/admin/katalog` with `/admin/katalog/layanan/:id` are the admin forms, for admins only (the guard spares others the
+page; the API refuses them regardless). On the catalogue **everything the visitor chose lives in the address bar**, so a search can be
+shared, bookmarked and walked back with the Back button. Typing waits 350 ms before it searches (seven keystrokes sent one request,
+measured in Chrome), an answer that has been overtaken is cancelled and ignored, and nonsense typed into the address is dropped
+instead of being sent. `useAsync` (`src/lib/`) is the one way a page loads data, and it keeps the previous list on screen while the
+next one loads. The admin forms send what was typed and show the API's answer under the field it is about, in Bahasa Indonesia
+(`problemsFrom`); typing in a field clears its complaint. A service's picture is a stand-in (`ServiceThumb`: its first letter on a
+soft background) until the artwork exists (D8). Buttons, links and focus rings take the accent colour of D17 from its tokens.
+
 **Language (D7).** All UI text and customer-facing emails are Bahasa Indonesia, kept in one strings module (`frontend/src/i18n/id.ts`)
 and one set of email templates, so the copy is revised in one place. There is no i18n framework: one language (§2.2). The tone is
 a default awaiting confirmation (O23).
@@ -1030,6 +1078,20 @@ lock it gets `rotated`, which would mean two live sessions), because two simulta
 database. A scripted real Chrome also made 36 browser-level checks: the cookie flags as the browser reports them, nothing
 token-like in storage, silent refresh on reload, 401 → refresh → retry, logout, the role guards, and two tabs reloading
 together (the experiment behind D16).
+
+**As built at the end of Phase 2.** 497 tests in 24 suites (162 unit, 335 end-to-end); coverage 99.0 % statements, 82.1 % branches,
+99.5 % functions, 99.2 % lines. `catalogue.e2e-spec.ts` covers what a visitor can browse: only active things appear, the search
+words, the wildcard characters, SQL-looking input, every filter and sort, the edges of paging, bad query strings.
+`catalogue-admin.e2e-spec.ts` covers the admin: who may do what (and that a refused request changes nothing), every field's validation,
+`null` and unknown fields, conflicts, `IN_USE`, the add-on rules, and the database's own `CHECK`s and foreign keys with the API bypassed.
+`seeds.e2e-spec.ts` covers the demo catalogue (it can run again, and never overwrites an admin's edits).
+
+*Do the tests catch real bugs?* Fifteen deliberate breakages were tried, among them no row lock on the add-on rules, no transaction
+around them, an unescaped `%` in a search, an inactive service leaking into the results, a price bound off by one, an unguarded foreign-key
+refusal, and `null` treated as "left out"; each made the intended tests fail. A scripted real Chrome then made 68 more checks: one
+search request however many keys are pressed, filters kept in the address and the Back button, no sideways scrolling at phone width,
+customers and operators turned away from the admin pages without a single admin API call, and each admin form showing the API's
+refusals in Indonesian.
 
 ### 10.1 Lifecycle (PDF §2.3.4)
 
@@ -1155,7 +1217,7 @@ Calendar at 3.3 dev-days a week (Mon–Thu 2 h each, Friday 6 h, one weekend day
 |---|---|---|---|---|
 | 0 ✅ | 2.5 | 2.5 | Sat 31 Oct | **Built 2026-10-27.** Compose stack up; E2E harness and coverage gate green; lock spike proven |
 | 1 ✅ | 3 | 5.5 | Sat 7 Nov | **Built 2026-10-27.** Register, login, silent refresh, `401` / `403` matrix |
-| 2 | 2.5 | 8 | Fri 13 Nov | Catalogue CRUD; search, filter, sort; `409` on deleting a referenced row |
+| 2 ✅ | 2.5 | 8 | Fri 13 Nov | **Built 2026-10-29.** Catalogue CRUD; search, filter, sort; `409` on deleting a referenced row |
 | 3 | 2 | 10 | Mon 16 Nov | **Pace gate A.** A city's month with correct states; no counts in the public response |
 | 4 | 5 | 15 | Fri 27 Nov | Wizard → order + opening invoice → "order created" email in Mailpit; order history |
 | 5 | 4.5 | 19.5 | Sat 5 Dec | **Pace gate B: feature freeze.** Proof → approve → date locks → next customer sees `full`; concurrency test green |
@@ -1244,7 +1306,7 @@ window to confirm it plays · ☐ `youtube.link` file containing the URL · ☐ 
 | **R4** | **Price tampering** via the API | High if unmitigated | Invoices for Rp 1 | Selection-only input; `forbidNonWhitelisted`; one pure pricing function used by quote and create; explicit test | Phase 4 |
 | **R5** | **Broken access control (IDOR):** a customer reads another's order, invoice or proof | Medium | Privacy breach, bank details exposed | Ownership checks in services (not only guards); private storage with authorised streaming; a `403` test for every owner-scoped route | Phases 4–5 |
 | **R6** | **Refresh-token theft or replay** | Low-medium | Account takeover | httpOnly cookie, rotation, reuse detection that revokes the family, short access TTL, hashed storage, user status checked per request | Phase 1 ✅ built, and checked by breaking each control on purpose (§10) |
-| **R7** | **Malicious or oversized uploads** | Medium | Stored malware, disk exhaustion, path traversal | Magic-byte detection, size caps, random stored names, per-order pending cap, private directory, `nosniff`, rate limits | Phase 2 |
+| **R7** | **Malicious or oversized uploads** | Medium | Stored malware, disk exhaustion, path traversal | Magic-byte detection, size caps, random stored names, per-order pending cap, private directory, `nosniff`, rate limits | Phase 5 (proofs); Phase 6 if service images are built. Phase 2 has no uploads |
 | **R8** | **Timezone and date-boundary bugs.** H-3, "today", expiry and the dashboard's days differ between UTC and WIB | **Medium-high** | Wrong deadlines; a booking refused or allowed a day off | One `wib-time` helper; `date` columns for business dates; injected `Clock`; table-driven tests at 23:59 and 00:01 WIB; cron `timeZone` set | Unit tests; Phase 6 |
 | **R9** | **Money bugs**: rounding, float drift, partial payments | Medium | Wrong totals, unbalanced invoices | Integer rupiah, `floor` rule, `CHECK` constraints, `deriveStatus` unit-tested exhaustively, snapshots | Phases 4–5 |
 | **R10** | **Tests run against the wrong database** and wipe real data | Low | Data loss | Separate `_test` database; refusal to run unless the name ends in `_test`; **never point anything at PhotoJo's Supabase project** | Phase 0 |
@@ -1297,9 +1359,9 @@ Each default stands unless you change it by the "needed by" phase (D3).
 | **O7** | Real SMTP for the demo | Mailpit only · Gmail app password · Brevo / Resend free tier | Mailpit for dev/test; a real provider only for the recorded demo | Phase 6 |
 | **O8** | Payment confirmation | customer proof + staff verify · staff-record only · Midtrans sandbox | **Proof + verify.** A Midtrans sandbox (signed webhook, idempotency key) is a worthwhile stretch because `method` already allows it, but it is not planned | Phase 5 |
 | **O9** | Invoice output | print-styled HTML · server PDF (pdfkit) | **HTML + "Save as PDF"** (PhotoJo's D-m); PDF only if time remains | Phase 5 |
-| **O10** | Image processing | none · `sharp` resize/WebP | **`sharp`** for service images if it installs cleanly; PhotoJo found unoptimised uploads silently hurt performance | Phase 2 |
+| **O10** | Image processing | none · `sharp` resize/WebP | **`sharp`** for service images if it installs cleanly; PhotoJo found unoptimised uploads silently hurt performance | Phase 6, with service images (no image code exists yet) |
 | **O11** | Private file serving | authorised streaming endpoint · signed URLs | **Streaming endpoint**: simplest to explain and test | Phase 5 |
-| **O12** | Pagination | offset (`page`/`limit`) · cursor | **Offset**: matches the PDF's wording | Phase 2 |
+| **O12** | Pagination | offset (`page`/`limit`) · cursor | **Offset**: matches the PDF's wording. ✅ **Built in Phase 2** (`page` up to 10 000, `limit` up to 100) | Phase 2 |
 | **O13** | Voucher consumption | at order creation · at first verified payment | **At creation, restored on expiry/cancel with nothing paid** (§5.7) | Phase 4 |
 | **O14** | Real-time slice | none · SSE for calendar and queue | **None** unless Phases 0–7 finish early | Phase 8 |
 | **O15** | API documentation | Swagger · none | **Swagger**, since it doubles as a demo tool | Phase 0 |
@@ -1309,9 +1371,9 @@ Each default stands unless you change it by the "needed by" phase (D3).
 | **O19** | Deployment | none (local Compose) · cloud | **Local only**; deployment is not a deliverable | – |
 | **O20** | Repo structure | two folders · pnpm workspace | **Two plain folders**, each with its own `package.json`; no monorepo tooling to explain | Phase 0 |
 | **O21** | Frontend styling | Tailwind CSS · a component library · plain CSS | **Tailwind** plus a small set of hand-made components, to keep dependencies explainable | Phase 0 |
-| **O22** | Seed data | fictional catalogue · PhotoJo's real prices | **Fictional** (R14): three services × three packages, four add-ons, three cities (capacity 2 / 1 / 1), one admin, one operator, two customers | Phase 0 |
+| **O22** | Seed data | fictional catalogue · PhotoJo's real prices | **Fictional** (R14): three services × three packages, four add-ons, three cities (capacity 2 / 1 / 1), one admin, one operator, two customers. ✅ **Accounts and the catalogue built** (`pnpm seed`); the cities come with Phase 3 | Phase 0 |
 | **O23** | Tone of the Indonesian copy | informal *kamu* · formal *Anda* | **Informal, friendly *kamu***, in the spirit of PhotoJo's voice; fixed in the strings module and the email templates before Phase 4 | Phase 4 |
 
 ---
 
-*End of document. Phases 0 and 1 were built on 2026-10-27; Phase 2 (the catalogue) is next.*
+*End of document. Phases 0 and 1 were built on 2026-10-27 and Phase 2 on 2026-10-29; Phase 3 (availability) is next.*

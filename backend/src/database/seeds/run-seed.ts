@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { buildDataSourceOptions } from '../data-source-options';
+import { seedCatalogue } from './seed-catalogue';
 import { DEMO_PASSWORD, seedUsers } from './seed-users';
 
 /** `pnpm seed`: puts demo data into the development database. Later phases add their own seeds here. */
@@ -33,6 +34,12 @@ async function main(): Promise<void> {
     if (users.created.length > 0) {
       console.log(`Demo password for the new accounts: ${DEMO_PASSWORD}`);
     }
+
+    const catalogue = await seedCatalogue(dataSource);
+    console.log(
+      `Catalogue: ${catalogue.services} services, ${catalogue.packages} packages, ` +
+        `${catalogue.addons} add-ons and ${catalogue.rules} add-on rules created.`,
+    );
   } finally {
     await dataSource.destroy();
   }

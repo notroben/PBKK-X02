@@ -1,1 +1,16 @@
 @import 'tailwindcss';
+
+/*
+ * The one accent colour. Tompel is a tuxedo cat, so it is a near-black charcoal rather than a
+ * bright colour. Components use `bg-accent`, `text-accent` and so on, never a fixed colour name, so
+ * changing these four values re-colours buttons, links, focus rings and the logo together.
+ */
+@theme {
+  --color-accent: #333740;
+  /* Hover and pressed: a darker step of the accent. */
+  --color-accent-hover: #20232a;
+  /* A light tint for quiet backgrounds, such as the active navigation item. */
+  --color-accent-soft: #eceef1;
+  /* A disabled button: the accent faded towards white. */
+  --color-accent-muted: #9a9ea8;
+}

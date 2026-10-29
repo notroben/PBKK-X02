@@ -2,10 +2,17 @@ import { QueryFailedError } from 'typeorm';
 
 /** PostgreSQL's error code for "this row would break a unique index". */
 const UNIQUE_VIOLATION = '23505';
+/** ...and for "this row points at a row that does not exist", or "that row is still pointed at". */
+const FOREIGN_KEY_VIOLATION = '23503';
 
 interface PgDriverError {
   code?: string;
   constraint?: string;
+}
+
+function driverErrorOf(error: unknown): PgDriverError | undefined {
+  if (!(error instanceof QueryFailedError)) return undefined;
+  return error.driverError as PgDriverError | undefined;
 }
 
 /**
@@ -17,8 +24,16 @@ export function isUniqueViolation(
   error: unknown,
   constraint?: string,
 ): boolean {
-  if (!(error instanceof QueryFailedError)) return false;
-  const driverError = error.driverError as PgDriverError | undefined;
+  const driverError = driverErrorOf(error);
   if (driverError?.code !== UNIQUE_VIOLATION) return false;
   return constraint === undefined || driverError.constraint === constraint;
+}
+
+/**
+ * True when `error` is a foreign-key violation, in either direction: inserting a row that points
+ * at nothing, or deleting a row that something still points at. Deleting is how the catalogue
+ * learns that a service or an add-on is in use (`409 IN_USE`).
+ */
+export function isForeignKeyViolation(error: unknown): boolean {
+  return driverErrorOf(error)?.code === FOREIGN_KEY_VIOLATION;
 }

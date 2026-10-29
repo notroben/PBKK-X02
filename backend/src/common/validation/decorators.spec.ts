@@ -2,9 +2,11 @@ import { plainToInstance } from 'class-transformer';
 import { IsString, validateSync } from 'class-validator';
 import { flattenValidationErrors } from './validation-errors';
 import {
+  CleanMultilineText,
   CleanText,
   HasDigit,
   HasLetter,
+  IsSlug,
   IsWhatsapp,
   NormaliseEmail,
   NormaliseWhatsapp,
@@ -26,6 +28,13 @@ class Sample {
   @HasLetter()
   @HasDigit()
   password: string;
+
+  @CleanMultilineText()
+  @IsString()
+  notes: string;
+
+  @IsSlug()
+  slug: string;
 }
 
 function build(input: Record<string, unknown>): Sample {
@@ -51,6 +60,34 @@ describe('transforms', () => {
     );
   });
 
+  describe('multi-line text', () => {
+    const clean = (notes: string) => build({ notes }).notes;
+
+    it('keeps the line breaks and the blank line between paragraphs', () => {
+      expect(clean('Satu\nDua\n\nTiga')).toBe('Satu\nDua\n\nTiga');
+    });
+
+    it('turns Windows and old Mac line endings into plain ones', () => {
+      expect(clean('Satu\r\nDua\rTiga')).toBe('Satu\nDua\nTiga');
+    });
+
+    it('limits a run of blank lines to one, and drops spaces at the end of a line', () => {
+      expect(clean('Satu   \n\n\n\n\nDua')).toBe('Satu\n\nDua');
+    });
+
+    it('replaces control characters, tabs included, with spaces', () => {
+      expect(clean('a\u0000b\tc\u0007d')).toBe('a b c d');
+    });
+
+    it('trims the ends', () => {
+      expect(clean('\n\n  Halo  \n\n')).toBe('Halo');
+    });
+
+    it('leaves a value that is not a string for @IsString to reject', () => {
+      expect(build({ notes: 5 }).notes).toBe(5);
+    });
+  });
+
   it('leaves values that are not strings for the type validators to reject', () => {
     const sample = build({ email: 42, name: null, whatsapp: undefined });
 
@@ -72,6 +109,8 @@ describe('validators report their own stable code', () => {
     name: 'Budi',
     whatsapp: '0812-3456-7890',
     password: 'tompel-2026',
+    notes: 'ok',
+    slug: 'photobooth-klasik',
   };
 
   it('accepts a valid sample', () => {
@@ -104,5 +143,31 @@ describe('validators report their own stable code', () => {
     expect(codesFor({ ...valid, password: 12345678901 })).toEqual(
       expect.arrayContaining(['password:NEEDS_LETTER', 'password:NEEDS_DIGIT']),
     );
+  });
+
+  it.each(['photobooth', 'video-booth-360', '360', 'a1-b2-c3'])(
+    'INVALID_SLUG accepts %p',
+    (slug) => {
+      expect(codesFor({ ...valid, slug })).toEqual([]);
+    },
+  );
+
+  it.each([
+    '',
+    'Photobooth', // upper case
+    'photo booth', // space
+    'photo_booth', // underscore
+    '-photobooth', // leading hyphen
+    'photobooth-', // trailing hyphen
+    'photo--booth', // doubled hyphen
+    '../etc', // path
+    'photobooth\n', // a trailing line break
+    'fotó', // not ASCII
+  ])('INVALID_SLUG rejects %p', (slug) => {
+    expect(codesFor({ ...valid, slug })).toEqual(['slug:INVALID_SLUG']);
+  });
+
+  it('INVALID_SLUG rejects a value that is not a string', () => {
+    expect(codesFor({ ...valid, slug: 360 })).toEqual(['slug:INVALID_SLUG']);
   });
 });

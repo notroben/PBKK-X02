@@ -1,5 +1,9 @@
 import type { DataSource } from 'typeorm';
 import { PasswordService } from '../../src/auth/password.service';
+import { Addon } from '../../src/catalogue/entities/addon.entity';
+import { EventService } from '../../src/catalogue/entities/event-service.entity';
+import { ServiceAddon } from '../../src/catalogue/entities/service-addon.entity';
+import { ServicePackage } from '../../src/catalogue/entities/service-package.entity';
 import { User, UserRole, UserStatus } from '../../src/users/user.entity';
 
 /** The password every factory-made user has unless a test picks another. */
@@ -60,4 +64,106 @@ export async function createUser(
     }),
   );
   return { user, password };
+}
+
+let catalogueSequence = 0;
+
+export interface ServiceOverrides {
+  slug?: string;
+  name?: string;
+  tagline?: string;
+  description?: string;
+  sortOrder?: number;
+  isActive?: boolean;
+}
+
+/** Inserts a service straight into the database, skipping the admin API. */
+export async function createService(
+  dataSource: DataSource,
+  overrides: ServiceOverrides = {},
+): Promise<EventService> {
+  const n = ++catalogueSequence;
+  const services = dataSource.getRepository(EventService);
+  return services.save(
+    services.create({
+      slug: `service-${n}`,
+      name: `Service ${n}`,
+      ...overrides,
+    }),
+  );
+}
+
+export interface PackageOverrides {
+  code?: string;
+  label?: string;
+  durationHours?: number;
+  price?: number;
+  isTopTier?: boolean;
+  isActive?: boolean;
+  sortOrder?: number;
+}
+
+export async function createPackage(
+  dataSource: DataSource,
+  service: Pick<EventService, 'id'>,
+  overrides: PackageOverrides = {},
+): Promise<ServicePackage> {
+  const n = ++catalogueSequence;
+  const packages = dataSource.getRepository(ServicePackage);
+  return packages.save(
+    packages.create({
+      serviceId: service.id,
+      code: `package-${n}`,
+      label: `Package ${n}`,
+      durationHours: 2,
+      price: 1_000_000,
+      ...overrides,
+    }),
+  );
+}
+
+export interface AddonOverrides {
+  code?: string;
+  label?: string;
+  price?: number;
+  unit?: string;
+  maxQty?: number | null;
+  capByDuration?: boolean;
+  isActive?: boolean;
+}
+
+export async function createAddon(
+  dataSource: DataSource,
+  overrides: AddonOverrides = {},
+): Promise<Addon> {
+  const n = ++catalogueSequence;
+  const addons = dataSource.getRepository(Addon);
+  return addons.save(
+    addons.create({
+      code: `addon-${n}`,
+      label: `Addon ${n}`,
+      price: 100_000,
+      unit: 'set',
+      maxQty: null,
+      ...overrides,
+    }),
+  );
+}
+
+/** Makes a service offer an add-on (or records that it does not, with `isEnabled: false`). */
+export async function offerAddon(
+  dataSource: DataSource,
+  service: Pick<EventService, 'id'>,
+  addon: Pick<Addon, 'id'>,
+  rule: { isEnabled?: boolean; requiresTopTier?: boolean } = {},
+): Promise<ServiceAddon> {
+  const rules = dataSource.getRepository(ServiceAddon);
+  return rules.save(
+    rules.create({
+      serviceId: service.id,
+      addonId: addon.id,
+      isEnabled: rule.isEnabled ?? true,
+      requiresTopTier: rule.requiresTopTier ?? false,
+    }),
+  );
 }

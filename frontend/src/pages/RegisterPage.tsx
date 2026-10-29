@@ -1,11 +1,11 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import type { RegistrationValues } from '../api/auth.ts'
 import { ApiError } from '../api/http.ts'
 import type { FieldIssue } from '../api/types.ts'
 import { useAuth } from '../auth/useAuth.ts'
 import { Button } from '../components/Button.tsx'
 import { TextField } from '../components/TextField.tsx'
+import { TextLink } from '../components/TextLink.tsx'
 import { messageForError, messageForField } from '../i18n/errors.ts'
 import { id } from '../i18n/id.ts'
 import {
@@ -124,16 +124,13 @@ export function RegisterPage() {
           error={errorFor('password')}
           hint={id.auth.passwordHint}
         />
-        <Button type="submit" busy={busy}>
+        <Button type="submit" busy={busy} wide>
           {busy ? id.auth.registerBusy : id.auth.registerSubmit}
         </Button>
       </form>
 
       <p className="mt-6 text-sm text-stone-600">
-        {id.auth.hasAccount}{' '}
-        <Link to="/masuk" className="font-medium text-amber-700 hover:underline">
-          {id.nav.login}
-        </Link>
+        {id.auth.hasAccount} <TextLink to="/masuk">{id.nav.login}</TextLink>
       </p>
     </section>
   )
