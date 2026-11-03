@@ -2,7 +2,7 @@
 
 Event-service booking platform: customers book a photobooth (or video booth) for a date and a city,
 pay a deposit or in full, and receive numbered invoices; staff verify payments and run the calendar.
-Final project for *Pemrograman Berbasis Kerangka Kerja* (X02).
+Final Project (X02) for *Pemrograman Berbasis Kerangka Kerja*.
 
 - **Backend:** NestJS 11, TypeScript, PostgreSQL (TypeORM), tested with Jest and Supertest
 - **Frontend:** React, Vite, Tailwind CSS (the UI is in Bahasa Indonesia)
@@ -28,7 +28,7 @@ cp .env.example .env
 #    This prints a good one:
 node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
 pnpm migration:run
-pnpm seed               # the demo accounts and catalogue below; safe to run again
+pnpm seed               # the demo accounts, catalogue and cities below; safe to run again
 pnpm start:dev          # API: http://localhost:3000/api/v1   docs: http://localhost:3000/api/docs
 
 # 3. Frontend (second terminal)
@@ -62,15 +62,21 @@ To try the API by hand, open Swagger UI, call `POST /auth/login`, copy the `acce
 ## What to look at
 
 `pnpm seed` also creates a fictional catalogue: three services (Photobooth Klasik, Video Booth 360°, GIF Booth) with three
-packages each, and four add-ons. Updating from an earlier phase? Run `pnpm migration:run` and `pnpm seed` again.
+packages each, and four add-ons; and three cities (Surabaya, which can run two events a day, Sidoarjo and Malang, one each).
+Updating from an earlier phase? Run `pnpm migration:run` and `pnpm seed` again.
 
 | Screen | Address | Who |
 |---|---|---|
 | Home, with the services | http://localhost:5173/ | anyone |
 | Catalogue: search, filter by service, duration and price, sort, pages | http://localhost:5173/katalog | anyone |
 | One service: its packages and the add-ons it offers | http://localhost:5173/layanan/photobooth-klasik | anyone |
+| Calendar: pick a city and step through the months to see which dates are free | http://localhost:5173/ketersediaan | anyone |
 | Catalogue admin: services, packages, add-ons and which service offers which | http://localhost:5173/admin/katalog | admin only |
 | Register and log in | http://localhost:5173/daftar · /masuk | anyone |
+
+In the calendar, 25 December and 1 January are full (the seed closes them). Tomorrow is the first date that can be booked
+(`MIN_LEAD_DAYS` in `backend/.env.example`). A day only turns *sebagian* (partly taken) once a verified payment takes one of
+Surabaya's two places, which needs the payment flow of Phase 5.
 
 ## Test it
 

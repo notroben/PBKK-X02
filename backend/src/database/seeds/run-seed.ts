@@ -1,6 +1,7 @@
 import { DataSource } from 'typeorm';
 import { buildDataSourceOptions } from '../data-source-options';
 import { seedCatalogue } from './seed-catalogue';
+import { seedLocations } from './seed-locations';
 import { DEMO_PASSWORD, seedUsers } from './seed-users';
 
 /** `pnpm seed`: puts demo data into the development database. Later phases add their own seeds here. */
@@ -39,6 +40,11 @@ async function main(): Promise<void> {
     console.log(
       `Catalogue: ${catalogue.services} services, ${catalogue.packages} packages, ` +
         `${catalogue.addons} add-ons and ${catalogue.rules} add-on rules created.`,
+    );
+
+    const locations = await seedLocations(dataSource);
+    console.log(
+      `Cities: ${locations.locations} created, with ${locations.closedDates} closed dates.`,
     );
   } finally {
     await dataSource.destroy();

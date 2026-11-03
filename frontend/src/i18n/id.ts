@@ -1,3 +1,18 @@
+const MONTHS = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+] as const
+
 /**
  * Every piece of user-facing text, in Bahasa Indonesia (decision D7). Keeping it in one place means
  * the copy, including its tone (informal "kamu"), can be revised without touching components.
@@ -8,6 +23,7 @@ export const id = {
   nav: {
     home: 'Beranda',
     catalogue: 'Katalog',
+    availability: 'Cek tanggal',
     login: 'Masuk',
     register: 'Daftar',
     logout: 'Keluar',
@@ -22,6 +38,7 @@ export const id = {
     title: 'Pesan photobooth tanpa chat bolak-balik',
     lead: 'Pilih paket, cek tanggal yang masih kosong, lalu kunci tanggalnya. Semuanya di satu tempat.',
     browse: 'Lihat katalog',
+    checkDates: 'Cek tanggal kosong',
     register: 'Daftar sekarang',
     login: 'Sudah punya akun? Masuk',
     greeting: (name: string) => `Halo, ${name}!`,
@@ -97,6 +114,38 @@ export const id = {
     topTierOnly: 'khusus paket teratas',
     notFoundTitle: 'Layanan tidak ditemukan',
     notFoundBody: 'Layanan ini tidak ada, atau sedang tidak ditampilkan.',
+  },
+  availability: {
+    title: 'Cek tanggal',
+    lead: 'Pilih kota, lalu lihat tanggal mana yang masih kosong untuk acaramu.',
+    city: 'Kota',
+    noCities: 'Belum ada kota yang melayani pemesanan.',
+    citiesError: 'Daftar kota belum bisa dimuat.',
+    calendarError: 'Kalender belum bisa dimuat.',
+    previousMonth: '← Sebelumnya',
+    nextMonth: 'Berikutnya →',
+    monthLabel: (month: string) => `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`,
+    /** Monday first, as Indonesian calendars are drawn. `abbr` is what a screen reader says in full. */
+    weekdays: [
+      { short: 'Sen', long: 'Senin' },
+      { short: 'Sel', long: 'Selasa' },
+      { short: 'Rab', long: 'Rabu' },
+      { short: 'Kam', long: 'Kamis' },
+      { short: 'Jum', long: 'Jumat' },
+      { short: 'Sab', long: 'Sabtu' },
+      { short: 'Min', long: 'Minggu' },
+    ],
+    legend: 'Keterangan',
+    /** Written in a day's box, so they are short. A free day says nothing on screen, but a screen reader hears it. */
+    cell: { available: 'Tersedia', half: 'Sebagian', full: 'Penuh' },
+    states: {
+      available: 'Tersedia',
+      half: 'Sebagian terisi',
+      full: 'Penuh atau ditutup',
+    },
+    unlisted: 'Belum bisa dipesan',
+    nothingToBook: 'Belum ada tanggal yang bisa dipesan di bulan ini.',
+    note: 'Sebuah tanggal baru terkunci setelah DP pelanggan diverifikasi tim kami. Jadi status di sini bisa berubah sampai pembayaranmu terverifikasi.',
   },
   staff: {
     title: 'Area staf',
@@ -251,6 +300,7 @@ export const id = {
       SLUG_TAKEN: 'Slug ini sudah dipakai layanan lain.',
       PACKAGE_CODE_TAKEN: 'Layanan ini sudah punya paket dengan kode itu.',
       ADDON_CODE_TAKEN: 'Kode ini sudah dipakai add-on lain.',
+      LOCATION_NOT_FOUND: 'Kota ini tidak ditemukan, atau sedang tidak melayani pemesanan.',
       INVALID_PRICE_RANGE: 'Harga minimal tidak boleh lebih besar dari harga maksimal.',
       IN_USE: 'Ini masih dipakai, jadi belum bisa dihapus. Nonaktifkan saja.',
     },

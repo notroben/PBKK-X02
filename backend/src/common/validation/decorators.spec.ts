@@ -6,6 +6,7 @@ import {
   CleanText,
   HasDigit,
   HasLetter,
+  IsMonth,
   IsSlug,
   IsWhatsapp,
   NormaliseEmail,
@@ -35,6 +36,9 @@ class Sample {
 
   @IsSlug()
   slug: string;
+
+  @IsMonth()
+  month: string;
 }
 
 function build(input: Record<string, unknown>): Sample {
@@ -111,6 +115,7 @@ describe('validators report their own stable code', () => {
     password: 'tompel-2026',
     notes: 'ok',
     slug: 'photobooth-klasik',
+    month: '2026-11',
   };
 
   it('accepts a valid sample', () => {
@@ -169,5 +174,37 @@ describe('validators report their own stable code', () => {
 
   it('INVALID_SLUG rejects a value that is not a string', () => {
     expect(codesFor({ ...valid, slug: 360 })).toEqual(['slug:INVALID_SLUG']);
+  });
+
+  it.each(['2026-01', '2026-11', '2026-12', '2000-01', '2099-12'])(
+    'INVALID_MONTH accepts %p',
+    (month) => {
+      expect(codesFor({ ...valid, month })).toEqual([]);
+    },
+  );
+
+  it.each([
+    '',
+    '2026-00', // no month 0
+    '2026-13', // no month 13
+    '2026-1', // the month needs two digits
+    '2026-011',
+    '202611', // the hyphen is part of it
+    '2026/11',
+    '2026-11-04', // a whole date is not a month
+    '1999-12', // before this century
+    '2100-01', // after it
+    ' 2026-11',
+    '2026-11\n', // a trailing line break
+    'november',
+    '2026-1e',
+  ])('INVALID_MONTH rejects %p', (month) => {
+    expect(codesFor({ ...valid, month })).toEqual(['month:INVALID_MONTH']);
+  });
+
+  it('INVALID_MONTH rejects a value that is not a string', () => {
+    expect(codesFor({ ...valid, month: 202611 })).toEqual([
+      'month:INVALID_MONTH',
+    ]);
   });
 });

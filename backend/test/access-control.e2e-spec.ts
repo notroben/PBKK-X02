@@ -265,6 +265,8 @@ describe('Access control (e2e)', () => {
       'GET /api/v1/services',
       'GET /api/v1/services/{slug}',
       'GET /api/v1/packages',
+      'GET /api/v1/locations',
+      'GET /api/v1/locations/{id}/availability',
       'GET /api/v1/probe/public',
     ]);
 

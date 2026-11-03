@@ -29,6 +29,9 @@ export function RootLayout() {
             <NavLink to="/katalog" className={navLinkClass}>
               {id.nav.catalogue}
             </NavLink>
+            <NavLink to="/ketersediaan" className={navLinkClass}>
+              {id.nav.availability}
+            </NavLink>
             {isStaff && (
               <NavLink to="/staf" className={navLinkClass}>
                 {id.nav.staff}

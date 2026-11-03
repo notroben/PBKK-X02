@@ -1,9 +1,11 @@
 import type { DataSource } from 'typeorm';
 import { PasswordService } from '../../src/auth/password.service';
+import { AvailabilitySlot } from '../../src/availability/availability-slot.entity';
 import { Addon } from '../../src/catalogue/entities/addon.entity';
 import { EventService } from '../../src/catalogue/entities/event-service.entity';
 import { ServiceAddon } from '../../src/catalogue/entities/service-addon.entity';
 import { ServicePackage } from '../../src/catalogue/entities/service-package.entity';
+import { Location } from '../../src/locations/location.entity';
 import { User, UserRole, UserStatus } from '../../src/users/user.entity';
 
 /** The password every factory-made user has unless a test picks another. */
@@ -165,5 +167,51 @@ export async function offerAddon(
       isEnabled: rule.isEnabled ?? true,
       requiresTopTier: rule.requiresTopTier ?? false,
     }),
+  );
+}
+
+let locationSequence = 0;
+
+export interface LocationOverrides {
+  slug?: string;
+  name?: string;
+  dailyCapacity?: number;
+  isActive?: boolean;
+  sortOrder?: number;
+}
+
+/** Inserts a city straight into the database. Unless a test says otherwise it runs one event a day. */
+export async function createLocation(
+  dataSource: DataSource,
+  overrides: LocationOverrides = {},
+): Promise<Location> {
+  const n = ++locationSequence;
+  const locations = dataSource.getRepository(Location);
+  return locations.save(
+    locations.create({
+      slug: `city-${n}`,
+      name: `City ${n}`,
+      dailyCapacity: 1,
+      ...overrides,
+    }),
+  );
+}
+
+export interface SlotOverrides {
+  isBlocked?: boolean;
+  capacityOverride?: number | null;
+  note?: string | null;
+}
+
+/** Records something special about one day of a city, such as that staff closed it. */
+export async function createSlot(
+  dataSource: DataSource,
+  location: Pick<Location, 'id'>,
+  date: string,
+  overrides: SlotOverrides = {},
+): Promise<AvailabilitySlot> {
+  const slots = dataSource.getRepository(AvailabilitySlot);
+  return slots.save(
+    slots.create({ locationId: location.id, date, ...overrides }),
   );
 }

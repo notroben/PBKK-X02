@@ -58,7 +58,8 @@ writing a long line; the lint config includes Prettier.
   already solve both, and "adjust state while rendering" (see `AddonRulesSection`) to follow a changed prop.
 - The accent colour is theme tokens in `frontend/src/index.css` (D17). Write `bg-accent`, `text-accent`, `hover:bg-accent-hover`,
   never a colour name such as `amber`. Buttons: `Button` (`variant`, `size`, `wide`), `ButtonLink` and `TextLink`; their styles are
-  in `buttonStyles.ts`.
+  in `buttonStyles.ts`. The one exception is the calendar's state colours (free, part-taken, gone): they carry meaning and not
+  branding, and live in the `LOOK` table in `components/MonthGrid.tsx`.
 
 ## Conventions
 
@@ -66,7 +67,9 @@ writing a long line; the lint config includes Prettier.
   `/staff/**` is operator + admin, `/admin/**` is admin. Ownership checks live in services, not guards (design §6.3).
 - API errors are `AppException(code, message, status, details?)`. `code` is stable and SCREAMING_SNAKE; the UI turns it into
   Bahasa in `frontend/src/i18n/errors.ts` + `id.ts`. All UI text goes in `frontend/src/i18n/id.ts`, informal "kamu".
-- Never call `new Date()` in business code: inject `Clock`. Money is integer rupiah. Business dates are WIB (helper not built yet).
+- Never call `new Date()` in business code: inject `Clock`. Money is integer rupiah. Business dates are WIB and are text
+  (`2026-11-04`), never a `Date` in the server's time zone: use `todayWib(clock.now())`, `addDays()` and `datesOfMonth()` from
+  `common/utils/wib-time.ts`. Which event dates can be booked is `bookingWindow()` in `availability/booking-window.ts`.
 - DTOs go through the global `ValidationPipe` (`whitelist` + `forbidNonWhitelisted`); the client never sends `role`, `status`
   or a price. Free text uses `@CleanText()`; emails `@NormaliseEmail()`; phones `@NormaliseWhatsapp()` + `@IsWhatsapp()`.
 - Responses are built field by field (`UserProfileDto.from`), never by returning an entity. `password_hash` is `select: false`.
@@ -90,9 +93,15 @@ writing a long line; the lint config includes Prettier.
 ## Testing practice
 
 - One `*.e2e-spec.ts` per feature, built on `test/helpers/`: `createTestApp()` (returns `app`, `dataSource`, `clock`,
-  `resetThrottle`), `resetDatabase()`, `createUser()`, `createService()`, `createPackage()`, `createAddon()` and `offerAddon()` in
-  `factories.ts`, `accessTokenFor()` / `logIn()` in `auth.ts`, `FakeClock`. Call `resetThrottle()` and `resetDatabase()` in
-  `beforeEach`.
+  `resetThrottle`), `resetDatabase()`, `createUser()`, `createService()`, `createPackage()`, `createAddon()`, `offerAddon()`,
+  `createLocation()` and `createSlot()` in `factories.ts`, `accessTokenFor()` / `logIn()` in `auth.ts`, `FakeClock`. Call
+  `resetThrottle()` and `resetDatabase()` in `beforeEach`.
+- **Orders do not exist before Phase 4, so the calendar's held counts come from `DateHolds`** (`availability/date-holds.ts`). A test
+  binds `FakeDateHolds` (`createTestApp({ override: (b) => b.overrideProvider(DateHolds).useValue(holds) })`) to say "this day is
+  held twice". Set the fake clock explicitly (`clock.set('2026-11-03T05:00:00Z')`): the window depends on today.
+- **Settings are read once, when `AppModule` is first loaded**, so changing `process.env` inside a test is too late. A file that
+  needs other settings imports `./helpers/short-booking-window` as its first import (see `booking-window-settings.e2e-spec.ts`);
+  Jest gives each test file its own copy of the environment.
 - **Adding a public route means adding it to `PUBLIC_ROUTES` in `test/access-control.e2e-spec.ts`**; that sweep fails on any
   route that is open without being listed, and on any `/staff` or `/admin` route a customer can reach.
 - **A test is not trusted until it has failed.** After writing a security or concurrency test, break the code on purpose and
@@ -106,21 +115,36 @@ writing a long line; the lint config includes Prettier.
 - Traps when scripting a browser: `POST /auth/login` allows 5 a minute per account, so log in through the API once and reuse the
   token (start the API with `THROTTLE_LIMIT=5000 node dist/main` to lift only the global limit). Waiting for the text `1 paket`
   also matches `21 paket`: wait for an element's exact text. Opening the same URL again keeps `history.state`, so a login page can
-  send you back where the last redirect came from; start each login from the home page.
+  send you back where the last redirect came from; start each login from the home page. In development React's StrictMode runs a
+  page's first effect twice, so a page's first request is sent twice and the first is cancelled: count requests after a click,
+  not after a page load.
+- The API a browser check talks to can be started from `dist/` with one provider replaced, which is how `half` was seen in a
+  browser before orders existed: build the app with `Test.createTestingModule({ imports: [AppModule] })`, `overrideProvider(DateHolds)`,
+  `configureApp(app)` and `listen(3000)`.
 
 ## Demo data
 
-`pnpm seed` creates admin, operator and two customers (password in the README) and the demo catalogue (three services, nine
-packages, four add-ons). It is idempotent, never overwrites what an admin edited, and refuses `NODE_ENV=production`. Later phases
-add their seeds to `src/database/seeds/run-seed.ts` (cities in Phase 3).
+`pnpm seed` creates admin, operator and two customers (password in the README), the demo catalogue (three services, nine
+packages, four add-ons) and three cities (Surabaya runs two events a day, Sidoarjo and Malang one) with 25 Dec 2026 and 1 Jan 2027
+closed in each. It is idempotent, never overwrites what an admin edited (a closed day an admin opened stays open), and refuses
+`NODE_ENV=production`. Later phases add their seeds to `src/database/seeds/run-seed.ts`.
 
 ## Backlog for later phases (agent notes, not design)
 
-- Phase 3 (availability): seed the three cities (capacity 2 / 1 / 1) in `run-seed.ts`, and add the WIB helpers (`todayWib`,
-  `addDays`) in `common/utils/wib-time.ts` with table-driven tests at 23:59 and 00:01 WIB. Its public routes go in `PUBLIC_ROUTES`;
-  the public state response must carry no counts.
 - Phase 4 reads the catalogue to price an order. Keep `PricingModule` as pure functions that take catalogue rows, with no database
   access, and let `OrdersModule` load the rows (export what it needs from `CatalogueModule`). An order copies code, label and price.
+- Phase 4 also owns three loose ends from Phase 3. (1) Bind `DateHolds` to a class that counts `orders WHERE holds_date` per
+  `event_date` for a city and a date range (design §5.4), replace `NoDateHolds` in `AvailabilityModule`, and add an e2e that makes a
+  real order hold a day and expects `half` / `full` over HTTP (the fake can stay for the pure state cases). (2) An order's
+  `eventDate` must satisfy `isInWindow(date, availability.currentWindow())`; export `AvailabilityService` from its module and
+  answer an out-of-window date with a stable code such as `DATE_OUT_OF_RANGE`. (3) The wizard's date step reuses `MonthGrid`:
+  add `selected` / `onSelect`, keep `full` and unlisted days disabled, and make `kota` / `bulan` drive it as they drive
+  `/ketersediaan`.
+- Phase 5's date claim is the recipe in design §5.4: `INSERT … ON CONFLICT DO NOTHING` into `availability_slots`, then
+  `findOne(…, { lock: { mode: 'pessimistic_write' } })` on that row, then count. `UNIQUE (location_id, date)` is what makes the
+  upsert safe. Nothing for it exists in `AvailabilityModule` yet; the spike in `test/spikes/` shows the shape.
+- Phase 6 items 5 and 8 (staff calendar, cities admin) extend `AvailabilityService` / `LocationsService`. A city's slots cascade on
+  delete; `IN_USE` for a city comes from the orders' foreign key, so it needs no check of its own.
 - Service images (Should, Phase 6 item 7) need `files` and `service_images`, multer, and `sharp` (check `pnpm view sharp type exports`
   first). Helmet sends `Cross-Origin-Resource-Policy: same-origin`; relax it for the public image route only.
 - Per-route throttles still to add with `@Throttle` (design §6.5): quote 60/min, create order 10/h per user, proof upload 10/h

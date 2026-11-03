@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from './auth/auth.module';
+import { AvailabilityModule } from './availability/availability.module';
 import { CatalogueModule } from './catalogue/catalogue.module';
 import { ClockModule } from './common/clock/clock.module';
 import {
@@ -12,6 +13,7 @@ import {
 } from './config/env.validation';
 import { buildDataSourceOptions } from './database/data-source-options';
 import { HealthModule } from './health/health.module';
+import { LocationsModule } from './locations/locations.module';
 import { UsersModule } from './users/users.module';
 
 type Config = ConfigService<EnvironmentVariables, true>;
@@ -49,6 +51,8 @@ type Config = ConfigService<EnvironmentVariables, true>;
     UsersModule,
     AuthModule,
     CatalogueModule,
+    LocationsModule,
+    AvailabilityModule,
     HealthModule,
   ],
   providers: [

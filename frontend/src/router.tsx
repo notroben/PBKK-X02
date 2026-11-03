@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom'
 import { GuestOnly, RequireAuth, RequireRole } from './auth/guards.tsx'
 import { RootLayout } from './layouts/RootLayout.tsx'
+import { AvailabilityPage } from './pages/AvailabilityPage.tsx'
 import { CatalogPage } from './pages/CatalogPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
@@ -24,6 +25,7 @@ export const router = createBrowserRouter([
       { index: true, element: <HomePage /> },
       { path: 'katalog', element: <CatalogPage /> },
       { path: 'layanan/:slug', element: <ServicePage /> },
+      { path: 'ketersediaan', element: <AvailabilityPage /> },
       {
         element: <GuestOnly />,
         children: [

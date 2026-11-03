@@ -75,6 +75,19 @@ export const IsSlug = createValidator(
 );
 
 /**
+ * A calendar month written the way the API and the address bar write it: `2026-11`. Years 2000 to
+ * 2099 only; this application has no use for others, and the limit keeps every date it works out
+ * in the plain four-digit form.
+ */
+export const MONTH_PATTERN = /^20\d{2}-(?:0[1-9]|1[0-2])$/;
+
+export const IsMonth = createValidator(
+  'INVALID_MONTH',
+  'must be a month written like 2026-11',
+  (value) => typeof value === 'string' && MONTH_PATTERN.test(value),
+);
+
+/**
  * Applies `change` to string values only. Anything else passes through untouched so that the
  * type validators (`@IsString()`, `@IsEmail()`) reject it, instead of this crashing on a number.
  */

@@ -8,6 +8,11 @@ import {
   seedCatalogue,
 } from '../src/database/seeds/seed-catalogue';
 import {
+  SEED_CLOSED_DATES,
+  SEED_LOCATIONS,
+  seedLocations,
+} from '../src/database/seeds/seed-locations';
+import {
   DEMO_PASSWORD,
   SEED_ACCOUNTS,
   seedUsers,
@@ -16,15 +21,17 @@ import { UserRole } from '../src/users/user.entity';
 import { API, logIn } from './helpers/auth';
 import { resetDatabase } from './helpers/database';
 import { createUser } from './helpers/factories';
+import type { FakeClock } from './helpers/fake-clock';
 import { createTestApp } from './helpers/test-app';
 
 describe('Seeds (e2e)', () => {
   let app: INestApplication<App>;
   let dataSource: DataSource;
+  let clock: FakeClock;
   let resetThrottle: () => void;
 
   beforeAll(async () => {
-    ({ app, dataSource, resetThrottle } = await createTestApp());
+    ({ app, dataSource, clock, resetThrottle } = await createTestApp());
   });
 
   beforeEach(async () => {
@@ -202,6 +209,126 @@ describe('Seeds (e2e)', () => {
       const result = await seedCatalogue(dataSource);
 
       expect(result).toEqual({ services: 1, packages: 3, addons: 0, rules: 3 });
+    });
+  });
+
+  describe('the cities', () => {
+    const publicGet = (path: string) =>
+      request(app.getHttpServer()).get(`${API}${path}`);
+
+    async function idOf(slug: string): Promise<string> {
+      const [row] = await dataSource.query<{ id: string }[]>(
+        'SELECT id FROM locations WHERE slug = $1',
+        [slug],
+      );
+      return row.id;
+    }
+
+    it('creates three cities, with Surabaya able to run two events a day and the others one', async () => {
+      const result = await seedLocations(dataSource);
+
+      expect(result).toEqual({
+        locations: 3,
+        closedDates: 3 * SEED_CLOSED_DATES.length,
+      });
+      const cities = await dataSource.query(
+        'SELECT slug, daily_capacity FROM locations ORDER BY sort_order',
+      );
+      expect(cities).toEqual([
+        { slug: 'surabaya', daily_capacity: 2 },
+        { slug: 'sidoarjo', daily_capacity: 1 },
+        { slug: 'malang', daily_capacity: 1 },
+      ]);
+      expect(SEED_LOCATIONS).toHaveLength(3);
+    });
+
+    it('gives visitors a list of cities and a calendar in which the closed days are full', async () => {
+      clock.set('2026-11-03T05:00:00Z');
+      await seedLocations(dataSource);
+
+      const cities = await publicGet('/locations').expect(200);
+      expect(cities.body.map((c: { slug: string }) => c.slug)).toEqual([
+        'surabaya',
+        'sidoarjo',
+        'malang',
+      ]);
+
+      for (const city of cities.body as { id: string }[]) {
+        const days = (
+          await publicGet(
+            `/locations/${city.id}/availability?month=2026-12`,
+          ).expect(200)
+        ).body as { date: string; state: string }[];
+        expect(days.find((d) => d.date === '2026-12-25')?.state).toBe('full');
+        expect(days.find((d) => d.date === '2026-12-24')?.state).toBe(
+          'available',
+        );
+        expect(days.filter((d) => d.state === 'full')).toHaveLength(1);
+      }
+    });
+
+    it('can run again without changing anything', async () => {
+      await seedLocations(dataSource);
+
+      const again = await seedLocations(dataSource);
+
+      expect(again).toEqual({ locations: 0, closedDates: 0 });
+      const [{ cities, days }] = await dataSource.query(
+        `SELECT (SELECT count(*)::int FROM locations) AS cities,
+                (SELECT count(*)::int FROM availability_slots) AS days`,
+      );
+      expect(cities).toBe(3);
+      expect(days).toBe(3 * SEED_CLOSED_DATES.length);
+    });
+
+    it('never overwrites what an admin has changed, nor closes again a day that was opened', async () => {
+      await seedLocations(dataSource);
+      await dataSource.query(
+        `UPDATE locations SET name = 'Surabaya Raya', daily_capacity = 4 WHERE slug = 'surabaya'`,
+      );
+      await dataSource.query(
+        `UPDATE locations SET is_active = false WHERE slug = 'malang'`,
+      );
+      // An admin opens Christmas in Surabaya and closes another day.
+      await dataSource.query(
+        `DELETE FROM availability_slots WHERE date = '2026-12-25' AND location_id = $1`,
+        [await idOf('surabaya')],
+      );
+      await dataSource.query(
+        `INSERT INTO availability_slots (location_id, date, is_blocked, note) VALUES ($1, '2026-12-30', true, 'Acara keluarga')`,
+        [await idOf('surabaya')],
+      );
+
+      await seedLocations(dataSource);
+
+      const [surabaya] = await dataSource.query(
+        `SELECT name, daily_capacity FROM locations WHERE slug = 'surabaya'`,
+      );
+      expect(surabaya).toEqual({ name: 'Surabaya Raya', daily_capacity: 4 });
+      const [malang] = await dataSource.query(
+        `SELECT is_active FROM locations WHERE slug = 'malang'`,
+      );
+      expect(malang.is_active).toBe(false);
+      const surabayaDays = await dataSource.query(
+        `SELECT date::text AS date FROM availability_slots WHERE location_id = $1 ORDER BY date`,
+        [await idOf('surabaya')],
+      );
+      expect(surabayaDays).toEqual([
+        { date: '2026-12-30' },
+        { date: '2027-01-01' },
+      ]);
+    });
+
+    it('brings back a city that was deleted, with its closed days, and only that one', async () => {
+      await seedLocations(dataSource);
+      await dataSource.query(`DELETE FROM locations WHERE slug = 'malang'`);
+
+      const result = await seedLocations(dataSource);
+
+      expect(result).toEqual({
+        locations: 1,
+        closedDates: SEED_CLOSED_DATES.length,
+      });
     });
   });
 });

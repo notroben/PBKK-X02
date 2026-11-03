@@ -99,6 +99,23 @@ export class EnvironmentVariables {
       'JWT_REFRESH_TTL must be a number and a unit (s, m, h, d), such as 7d',
   })
   JWT_REFRESH_TTL: string = '7d';
+
+  /**
+   * The earliest event date a customer may book is this many days from today in Jakarta (1 means
+   * tomorrow, 0 means today). The team needs time to prepare an event.
+   */
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  MIN_LEAD_DAYS: number = 1;
+
+  /** The latest event date a customer may book is this many days from today in Jakarta. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1095)
+  MAX_HORIZON_DAYS: number = 365;
 }
 
 /** The database name in a postgres URL, or "" when the URL cannot be parsed. */
@@ -140,6 +157,14 @@ export function validateEnv(
   ) {
     problems.push(
       `DATABASE_URL: tests only run against a database whose name ends in "_test", not "${databaseNameFrom(env.DATABASE_URL)}"`,
+    );
+  }
+
+  // Each setting can be fine on its own and still leave no date to book. (A value that is not a
+  // number was already reported above; comparing it would only add noise.)
+  if (env.MAX_HORIZON_DAYS < env.MIN_LEAD_DAYS) {
+    problems.push(
+      `MAX_HORIZON_DAYS (${env.MAX_HORIZON_DAYS}) must not be smaller than MIN_LEAD_DAYS (${env.MIN_LEAD_DAYS}), or no date could be booked`,
     );
   }
 

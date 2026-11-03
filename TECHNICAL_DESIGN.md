@@ -1,7 +1,7 @@
 # FotoMpel — Technical Design: Event Service Booking Platform
 
-> **Version:** 0.5 (Phases 0, 1 and 2 built)
-> **Last Updated:** 2026-10-29
+> **Version:** 0.6 (Phases 0 to 3 built)
+> **Last Updated:** 2026-11-03
 > **Course:** [X02] Final Project — Framework Programming (Pemrograman Berbasis Kerangka Kerja), ITS Informatics
 > **Project type:** 💡 Custom Project (individual)
 > **Deadline:** Mon 21 Dec 2026, 23:59:59 — one file, ≤ 10 MB, uploaded to NZ LMS (`[X02] The Final Project`)
@@ -30,7 +30,7 @@
 
 ## 0. Status & Relationship to the PhotoJo Design
 
-**Status:** 🚧 **v0.5. Phases 0 (foundation), 1 (authentication and RBAC) and 2 (the catalogue) are built and verified; Phases 3–8 are not.** Sections 1–12 describe the design; every choice that is
+**Status:** 🚧 **v0.6. Phases 0 (foundation), 1 (authentication and RBAC), 2 (the catalogue) and 3 (availability) are built and verified; Phases 4–8 are not.** Sections 1–12 describe the design; every choice that is
 not yet confirmed is listed in §13 with a recommended default. **Where an open decision has no answer by the
 phase that needs it, its recommendation becomes the decision.**
 
@@ -339,7 +339,7 @@ X02/
 │   ├── src/
 │   │   ├── main.ts · app.module.ts · configure-app.ts
 │   │   ├── config/                  ← env.validation.ts (fails fast on a bad .env)
-│   │   ├── common/                  ← clock/, exceptions/, filters/, http/, pagination/, swagger/, utils/ (phone, duration, money, like, defined), validation/ now; utils/wib-time later
+│   │   ├── common/                  ← clock/, exceptions/, filters/, http/, pagination/, swagger/, utils/ (phone, duration, money, like, defined, wib-time), validation/
 │   │   ├── database/                ← data-source-options.ts (shared), data-source.ts (CLI), snake-naming.strategy.ts, pg-errors.ts, migrations/, seeds/ (run-seed.ts, seed-users.ts)
 │   │   └── auth/ users/ catalogue/ locations/ availability/ pricing/ vouchers/
 │   │       orders/ payments/ invoices/ files/ mail/ tasks/ dashboard/ audit/ health/
@@ -364,7 +364,7 @@ All tunable business rules are **environment configuration with documented defau
 | `APP_TIMEZONE` | `Asia/Jakarta` | Business time zone for dates, cron and reminders |
 | `COMPANY_*` | fictional | Name, address and bank account printed on invoices |
 
-**Settings that exist so far** (Phases 0 and 1; validated by `src/config/env.validation.ts`; `backend/.env.example` lists them). The
+**Settings that exist so far** (Phases 0, 1 and 3; validated by `src/config/env.validation.ts`; `backend/.env.example` lists them). The
 business-rule keys above are added by the phase that first uses them. A bad value stops the app at startup with every
 problem listed. Tests never read `.env`: `test/env.ts` supplies their settings.
 
@@ -378,6 +378,7 @@ problem listed. Tests never read `.env`: `test/env.ts` supplies their settings.
 | `THROTTLE_TTL_MS` / `THROTTLE_LIMIT` | `60000` / `100` | Rate limit: requests per window, per client address |
 | `JWT_SECRET` | **required**, no default | Signs the access tokens (HS256). At least 32 characters, or the app refuses to start; the message says how to generate one. Never committed: `.env.example` leaves it empty |
 | `JWT_ACCESS_TTL` / `JWT_REFRESH_TTL` | `15m` / `7d` | Lifetimes of the access token and of the refresh cookie: a whole number and `s`, `m`, `h` or `d` |
+| `MIN_LEAD_DAYS` / `MAX_HORIZON_DAYS` | `1` / `365` | Which event dates can be booked, counted from today in Jakarta: no sooner than `MIN_LEAD_DAYS` from now (`0` allows today) and no later than `MAX_HORIZON_DAYS`. Whole numbers, 0 to 365 and 1 to 1095. A horizon shorter than the lead time stops the app at start-up, since no date could be booked |
 
 | Environment | Database | Mail | Cron |
 |---|---|---|---|
@@ -512,6 +513,19 @@ Nest service class or the reserved word `package`. What the table above does not
 |---|---|
 | **`locations`** | `slug` unique, `name`, `daily_capacity CHECK (> 0)`, `is_active`, `sort_order` |
 | **`availability_slots`** | `location_id`, `date`, `is_blocked`, `capacity_override` (null = use the city's), `note`. **`UNIQUE (location_id, date)`**. Created lazily. Its row lock is the mutex for claiming that day (§5.4) |
+
+**As built (Phase 3).** `locations` and `availability_slots` exist (migration `CreateLocationsAndSlots`); `orders` does not, which
+matters for how the calendar counts (§5.5). What the table above does not show:
+
+- `CHECK`s: a city's `daily_capacity` is above 0, and a day's `capacity_override` is null or above 0. A day that should take nothing is
+  *closed* (`is_blocked`), not given a capacity of 0, so there is one way to say it. `locations.slug` and `(location_id, date)` are
+  unique and named (`locations_slug_uq`, `availability_slots_location_date_uq`).
+- `availability_slots.location_id` cascades: a city's calendar goes with the city. A city that has orders cannot be deleted at all,
+  because the orders' own foreign key will refuse it (RESTRICT, Phase 4), so `IN_USE` needs no code of its own here.
+- `date` is a PostgreSQL `date`, and TypeORM hands it back as the text `2026-12-25`, never as a JavaScript `Date`, which a server's time
+  zone could move by a day. A test checks it.
+- The seed creates Surabaya (two events a day), Sidoarjo (one) and Malang (one), and closes 25 December 2026 and 1 January 2027 in
+  each, so the calendar has `full` days to show before any order exists.
 
 #### Booking
 
@@ -696,6 +710,23 @@ Capacity is **per city, per day**. Effective capacity = `coalesce(slot.capacity_
 **The public endpoint returns only the state label, never the count or capacity.** A raw count would tell competitors how
 busy the business is (PhotoJo §5.3). Staff get real counts (`1/2`). Changing the city invalidates a chosen date: the
 wizard re-queries on every location change. **A blocked date and a full date look identical to the public**.
+
+**As built (Phase 3).** The rule is one pure function, `dateState({ held, capacity, blocked })` (`src/availability/date-state.ts`), tested over a
+table of cases. Four things the table above leaves out:
+
+- **The count of holding orders comes from outside.** Orders do not exist until Phase 4, so the calendar asks a small class,
+  `DateHolds`, how many orders hold each day, the way it asks `Clock` for the time. Phase 3 binds one that always answers "none";
+  Phase 4 binds one that counts rows of `orders`. The tests bind a fake that says "this day is held twice", which is how `half` and
+  `full` are shown to work before anything can hold a day. The rule and the endpoint do not change when the real one arrives.
+- **Only bookable dates are listed.** The month view leaves out dates before the lead time and after the horizon (§3.5, counted from
+  today in Jakarta), so a page never has to guess "today" from the visitor's own clock. A month with nothing to book is an empty list.
+  `bookingWindow()` (`src/availability/booking-window.ts`) is the one function that says which dates those are, and Phase 4 uses it
+  to refuse an order for any other date.
+- **Nothing but a label comes out.** A day is `{ date, state }` and nothing else: no count, no capacity, and not the staff's reason for
+  closing a day. The tests check that, with a capacity override and a note in the data, and that a closed day and a full day are the
+  same answer.
+- **Two reads, not one transaction.** The slot rows and the held counts are read separately. That suits a view that only advises; the
+  claim (§5.4) takes the lock and counts again.
 
 ### 5.6 Invoices
 
@@ -905,6 +936,16 @@ explicitly, and E2E tests cover each case (§10).
 | `POST/PATCH/DELETE /admin/locations` | admin | capacity edits; `DELETE` → `409 IN_USE` |
 | `PUT /admin/locations/:id/dates/:date/capacity` | admin | `capacity_override` |
 
+**As built (Phase 3).** Only the two public reads exist. The staff calendar, blocking and the admin screens for cities are Should items
+(Phase 6).
+
+- `GET /locations` answers the whole list as an array of `{ id, slug, name }`, not a page: there are a handful of cities. A city that
+  is switched off is not listed.
+- `GET /locations/:id/availability?month=2026-11` answers an array of `{ date, state }` for the dates of that month that can be booked
+  (§5.5). `month` is required and must be written `2026-11` (years 2000 to 2099), else `400 VALIDATION_FAILED` with `INVALID_MONTH` on
+  `month`. An `id` that is not a UUID is `400`. An unknown city and one that is switched off both answer `404 LOCATION_NOT_FOUND`, in
+  the same words, so a visitor cannot tell them apart.
+
 **Orders**
 
 | Method · Path | Access | Notes |
@@ -1034,6 +1075,15 @@ next one loads. The admin forms send what was typed and show the API's answer un
 (`problemsFrom`); typing in a field clears its complaint. A service's picture is a stand-in (`ServiceThumb`: its first letter on a
 soft background) until the artwork exists (D8). Buttons, links and focus rings take the accent colour of D17 from its tokens.
 
+**As built (Phase 3).** `/ketersediaan` (navigation: *Cek tanggal*, and a button on the home page) shows a city's month. Choose a city, step
+through the months, and read each day as *tersedia*, *sebagian*, *penuh*, or a dashed box for a date that cannot be booked. The city and the
+month are in the address (`?kota=surabaya&bulan=2026-12`), so a view can be shared and walked back with the Back button, and a hand-typed
+city or month that makes no sense falls back to the first city and this month instead of being sent to the API. The first month is judged in
+Jakarta time, the month buttons reach a year ahead (the default horizon), and while an answer is loading the grid is drawn blank rather than
+with another month's states. The grid is an accessible table (a caption, abbreviated headings, every day readable as text) and holds at 390 px.
+It is `MonthGrid`, written so the booking wizard's date step can reuse it in Phase 4, where it gains selection. The colours of the states are
+in one table in that file, apart from the accent tokens, because they carry meaning and not branding.
+
 **Language (D7).** All UI text and customer-facing emails are Bahasa Indonesia, kept in one strings module (`frontend/src/i18n/id.ts`)
 and one set of email templates, so the copy is revised in one place. There is no i18n framework: one language (§2.2). The tone is
 a default awaiting confirmation (O23).
@@ -1093,6 +1143,17 @@ search request however many keys are pressed, filters kept in the address and th
 customers and operators turned away from the admin pages without a single admin API call, and each admin form showing the API's
 refusals in Indonesian.
 
+**As built at the end of Phase 3.** 686 tests in 30 suites (257 unit, 429 end-to-end); coverage 99.1 % statements, 82.1 % branches, 99.6 % functions, 99.3 % lines.
+Unit specs cover the date arithmetic (`todayWib` at 23:59 and 00:01 in Jakarta, month and year ends, leap years), the booking window and the
+state rule over a table of cases. `availability.e2e-spec.ts` covers the month view over HTTP: which dates are listed (lead time, horizon, the
+turn of the day in Jakarta, February in a leap year), `available`/`half`/`full` for capacities of one, two and three, a day's own capacity
+raising or lowering the city's, a closed day, one city's days never showing in another's, that the response holds a date and a label and
+nothing else, and every kind of bad month or city. `locations.e2e-spec.ts` covers the list of cities and what the database refuses with the API
+bypassed. `booking-window-settings.e2e-spec.ts` runs the calendar with other settings, and `seeds.e2e-spec.ts` covers the cities.
+
+*Do the tests catch real bugs?* Twenty-seven deliberate breakages were tried, among them taking "today" from the UTC clock instead of Jakarta, losing the last day of a month, making the first or the last bookable date exclusive, ignoring the lead time, `held > capacity` instead of `>=`, a closed day that is not full, ignoring a day's own capacity (or letting it only raise the city's), another city's closed days leaking in, the booking-window settings being ignored, a switched-off city keeping its calendar, the list of cities showing capacity, a day showing its count, and the calendar needing a login; each made the intended tests fail.
+A scripted real Chrome then made 59 more checks, against the real API and database with a stand-in for the count of orders (which cannot exist yet): the grid's weekday columns against known calendar facts, the first bookable day, `Sebagian` and `Penuh` on the days that should show them, the city and month kept in the address and the Back button, two quick clicks ending on the right month, hand-typed addresses never reaching the API, a failed request with its retry button, a page with no city, no sideways scrolling at 390 px, and no call to a private route.
+
 ### 10.1 Lifecycle (PDF §2.3.4)
 
 | Hook | Does |
@@ -1112,7 +1173,9 @@ E2E runs `--runInBand` against one database (TRUNCATE between tests), so there i
 | `users-rbac.e2e-spec.ts` | Invite/accept; role change; disabled user loses access immediately; **last-admin guard** |
 | `catalogue.e2e-spec.ts` | CRUD; search `q`; filters; sort; pagination bounds; `404`; `409 IN_USE` on delete |
 | `uploads.e2e-spec.ts` | `201` valid · `401` no token · `403` customer uploading a service image · `400` wrong type (incl. a `.png` that is really text) · `413` oversize · private proof forbidden to other customers · path-traversal filename harmless |
-| `availability.e2e-spec.ts` | States for capacity 1 and 2; blocked = full; public response contains no counts |
+| `availability.e2e-spec.ts` | The month view: which dates are listed; `available` / `half` / `full` for capacity 1, 2 and 3 and for a day's own capacity; blocked = full; public response contains no counts or reasons; bad months and cities |
+| `locations.e2e-spec.ts` | The list of cities (active only, ordered, no capacity); what the database refuses with the API bypassed |
+| `booking-window-settings.e2e-spec.ts` | The calendar with `MIN_LEAD_DAYS=0` and `MAX_HORIZON_DAYS=30` |
 | `pricing.spec.ts` (unit) | Every rule in §5.2; rounding; `dp` forbidden inside H-3; table-driven |
 | `orders.e2e-spec.ts` | Create `201` / missing fields `400` / **client-sent `price` rejected** / unknown package `404`; get `200`/`403`/`404`; cancel as owner `200`, non-owner `403`, after payment `409`; list filters + pagination |
 | `payments.e2e-spec.ts` | Submit; approve; reject; double-approve → `409`; amount over balance `422`; partial → paid; date locks exactly at `dp_required`; **void** by admin `200` / operator `403`; hold date (admin) |
@@ -1218,7 +1281,7 @@ Calendar at 3.3 dev-days a week (Mon–Thu 2 h each, Friday 6 h, one weekend day
 | 0 ✅ | 2.5 | 2.5 | Sat 31 Oct | **Built 2026-10-27.** Compose stack up; E2E harness and coverage gate green; lock spike proven |
 | 1 ✅ | 3 | 5.5 | Sat 7 Nov | **Built 2026-10-27.** Register, login, silent refresh, `401` / `403` matrix |
 | 2 ✅ | 2.5 | 8 | Fri 13 Nov | **Built 2026-10-29.** Catalogue CRUD; search, filter, sort; `409` on deleting a referenced row |
-| 3 | 2 | 10 | Mon 16 Nov | **Pace gate A.** A city's month with correct states; no counts in the public response |
+| 3 ✅ | 2 | 10 | Mon 16 Nov | **Built 2026-11-03.** Pace gate A: a city's month with correct states; no counts in the public response |
 | 4 | 5 | 15 | Fri 27 Nov | Wizard → order + opening invoice → "order created" email in Mailpit; order history |
 | 5 | 4.5 | 19.5 | Sat 5 Dec | **Pace gate B: feature freeze.** Proof → approve → date locks → next customer sees `full`; concurrency test green |
 | 8 | 3.5 | 23 | Sat 12 Dec | **Code freeze.** Coverage and security pass, README, packaging dry-run, video recorded |
@@ -1307,7 +1370,7 @@ window to confirm it plays · ☐ `youtube.link` file containing the URL · ☐ 
 | **R5** | **Broken access control (IDOR):** a customer reads another's order, invoice or proof | Medium | Privacy breach, bank details exposed | Ownership checks in services (not only guards); private storage with authorised streaming; a `403` test for every owner-scoped route | Phases 4–5 |
 | **R6** | **Refresh-token theft or replay** | Low-medium | Account takeover | httpOnly cookie, rotation, reuse detection that revokes the family, short access TTL, hashed storage, user status checked per request | Phase 1 ✅ built, and checked by breaking each control on purpose (§10) |
 | **R7** | **Malicious or oversized uploads** | Medium | Stored malware, disk exhaustion, path traversal | Magic-byte detection, size caps, random stored names, per-order pending cap, private directory, `nosniff`, rate limits | Phase 5 (proofs); Phase 6 if service images are built. Phase 2 has no uploads |
-| **R8** | **Timezone and date-boundary bugs.** H-3, "today", expiry and the dashboard's days differ between UTC and WIB | **Medium-high** | Wrong deadlines; a booking refused or allowed a day off | One `wib-time` helper; `date` columns for business dates; injected `Clock`; table-driven tests at 23:59 and 00:01 WIB; cron `timeZone` set | Unit tests; Phase 6 |
+| **R8** | **Timezone and date-boundary bugs.** H-3, "today", expiry and the dashboard's days differ between UTC and WIB | **Medium-high** | Wrong deadlines; a booking refused or allowed a day off | One `wib-time` helper; `date` columns for business dates; injected `Clock`; table-driven tests at 23:59 and 00:01 WIB; cron `timeZone` set | Phase 3 ✅ for the helper and the calendar (tested at 23:59 and 00:01 in Jakarta, in unit tests and over HTTP); Phase 4 (H-3) and Phase 6 (cron) still to come |
 | **R9** | **Money bugs**: rounding, float drift, partial payments | Medium | Wrong totals, unbalanced invoices | Integer rupiah, `floor` rule, `CHECK` constraints, `deriveStatus` unit-tested exhaustively, snapshots | Phases 4–5 |
 | **R10** | **Tests run against the wrong database** and wipe real data | Low | Data loss | Separate `_test` database; refusal to run unless the name ends in `_test`; **never point anything at PhotoJo's Supabase project** | Phase 0 |
 | **R11** | **Coverage discovered below 70 % at the end** | Medium | Requirement missed | Threshold enforced from Phase 0; tests are part of each phase's Definition of Done | Every phase |
@@ -1319,7 +1382,7 @@ window to confirm it plays · ☐ `youtube.link` file containing the URL · ☐ 
 | **R17** | **Complexity is judged lower than hoped** | Medium | Smaller bonus | The pre-approval pitch was skipped (D10), so there is no early signal and §1.5 is the only complexity argument: lean into the concurrency, state machine and RBAC depth rather than feature count, and make them visible in the video | Not caught early; accepted |
 | **R18** | **A pending proof races with expiry**: the customer has paid, the sweep expires the order | Medium | Customer paid and the order lapsed | Sweep skips orders with a pending payment; explicit test; reactivation exists as a backstop | Phase 6 |
 | **R19** | **Wizard state lost mid-flow** (refresh, accidental close) | Medium | Abandoned booking | Persist to `sessionStorage` per step; nothing server-side exists until the final step | Phase 4 |
-| **R20** | **Capacity assumption wrong** (a city can really serve more) | Medium | Real demand refused | Capacity is data (`locations`, per-date override), not code | Phase 3 |
+| **R20** | **Capacity assumption wrong** (a city can really serve more) | Medium | Real demand refused | Capacity is data (`locations`, per-date override), not code | Phase 3 ✅ built: a test shows a day's own capacity overriding the city's |
 | **R21** | **The submission fails at the last hour.** The archive is over 10 MB, contains secrets or `node_modules`, lacks `youtube.link`, or the YouTube video is still processing; the LMS is slow near the deadline | Medium | A late or invalid submission despite finished work | Build the archive with `git archive` from a clean commit (§11.5); check its size every phase; artwork at most 3 MB as SVG/WebP (D8); submit Fri 18 Dec, three days early; dry-run "unzip, follow the README" on Mon 14 Dec | Every phase; Phase 8 |
 | **R22** | **The pace the plan needs (≈ 3.3 dev-days a week) is above what the author's schedule literally gives (≈ 2.8).** A job Monday to Thursday, a Friday class and weekends taken by events, with December possibly a busy event month | **High** | The Essentials do not fit, and the pressure lands on tests and the video | Front-load the hard phases; weekly pace gates and the cut ladder decided in advance (§11.4); nothing new after the Gate B feature freeze; the ≈ 2.3 days of slack cover about two lost weekends | Pace gate every Sunday |
 
@@ -1371,9 +1434,9 @@ Each default stands unless you change it by the "needed by" phase (D3).
 | **O19** | Deployment | none (local Compose) · cloud | **Local only**; deployment is not a deliverable | – |
 | **O20** | Repo structure | two folders · pnpm workspace | **Two plain folders**, each with its own `package.json`; no monorepo tooling to explain | Phase 0 |
 | **O21** | Frontend styling | Tailwind CSS · a component library · plain CSS | **Tailwind** plus a small set of hand-made components, to keep dependencies explainable | Phase 0 |
-| **O22** | Seed data | fictional catalogue · PhotoJo's real prices | **Fictional** (R14): three services × three packages, four add-ons, three cities (capacity 2 / 1 / 1), one admin, one operator, two customers. ✅ **Accounts and the catalogue built** (`pnpm seed`); the cities come with Phase 3 | Phase 0 |
+| **O22** | Seed data | fictional catalogue · PhotoJo's real prices | **Fictional** (R14): three services × three packages, four add-ons, three cities (capacity 2 / 1 / 1), one admin, one operator, two customers. ✅ **Accounts, the catalogue and the cities built** (`pnpm seed`) | Phase 0 |
 | **O23** | Tone of the Indonesian copy | informal *kamu* · formal *Anda* | **Informal, friendly *kamu***, in the spirit of PhotoJo's voice; fixed in the strings module and the email templates before Phase 4 | Phase 4 |
 
 ---
 
-*End of document. Phases 0 and 1 were built on 2026-10-27 and Phase 2 on 2026-10-29; Phase 3 (availability) is next.*
+*End of document. Phases 0 and 1 were built on 2026-10-27, Phase 2 on 2026-10-29 and Phase 3 on 2026-11-03; Phase 4 (pricing and orders) is next.*

@@ -27,6 +27,8 @@ describe('validateEnv', () => {
       JWT_SECRET: SECRET,
       JWT_ACCESS_TTL: '15m',
       JWT_REFRESH_TTL: '7d',
+      MIN_LEAD_DAYS: 1,
+      MAX_HORIZON_DAYS: 365,
     });
   });
 
@@ -36,12 +38,16 @@ describe('validateEnv', () => {
       PORT: '4000',
       SWAGGER_ENABLED: 'false',
       THROTTLE_LIMIT: '5',
+      MIN_LEAD_DAYS: '2',
+      MAX_HORIZON_DAYS: '180',
       CORS_ORIGINS: 'http://localhost:5173, https://fotompel.example',
     });
 
     expect(env.PORT).toBe(4000);
     expect(env.SWAGGER_ENABLED).toBe(false);
     expect(env.THROTTLE_LIMIT).toBe(5);
+    expect(env.MIN_LEAD_DAYS).toBe(2);
+    expect(env.MAX_HORIZON_DAYS).toBe(180);
     expect(env.CORS_ORIGINS).toEqual([
       'http://localhost:5173',
       'https://fotompel.example',
@@ -108,8 +114,64 @@ describe('validateEnv', () => {
       { JWT_REFRESH_TTL: '1w' },
       /JWT_REFRESH_TTL/,
     ],
+    ['a negative lead time', { MIN_LEAD_DAYS: '-1' }, /MIN_LEAD_DAYS/],
+    [
+      'a lead time that is not whole',
+      { MIN_LEAD_DAYS: '1.5' },
+      /MIN_LEAD_DAYS/,
+    ],
+    [
+      'a lead time of more than a year',
+      { MIN_LEAD_DAYS: '366' },
+      /MIN_LEAD_DAYS/,
+    ],
+    [
+      'a booking horizon of zero days',
+      { MAX_HORIZON_DAYS: '0' },
+      /MAX_HORIZON_DAYS/,
+    ],
+    [
+      'a horizon that is not a number',
+      { MAX_HORIZON_DAYS: 'a year' },
+      /MAX_HORIZON_DAYS/,
+    ],
+    [
+      'a horizon of more than three years',
+      { MAX_HORIZON_DAYS: '1096' },
+      /MAX_HORIZON_DAYS/,
+    ],
   ])('rejects %s', (_name, overrides, expected) => {
     expect(() => validateEnv({ ...REQUIRED, ...overrides })).toThrow(expected);
+  });
+
+  describe('the booking window', () => {
+    it('accepts a lead time equal to the horizon, which leaves exactly one date', () => {
+      expect(() =>
+        validateEnv({ ...REQUIRED, MIN_LEAD_DAYS: '7', MAX_HORIZON_DAYS: '7' }),
+      ).not.toThrow();
+    });
+
+    it('accepts a lead time of zero, which allows booking today', () => {
+      expect(
+        validateEnv({ ...REQUIRED, MIN_LEAD_DAYS: '0' }).MIN_LEAD_DAYS,
+      ).toBe(0);
+    });
+
+    it('refuses a horizon shorter than the lead time, and says which two settings disagree', () => {
+      let message = '';
+      try {
+        validateEnv({
+          ...REQUIRED,
+          MIN_LEAD_DAYS: '10',
+          MAX_HORIZON_DAYS: '5',
+        });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+
+      expect(message).toContain('MAX_HORIZON_DAYS (5)');
+      expect(message).toContain('MIN_LEAD_DAYS (10)');
+    });
   });
 
   it('reports every problem at once, not just the first', () => {

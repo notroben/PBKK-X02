@@ -30,6 +30,9 @@ export function HomePage() {
 
         <div className="mt-8 flex flex-wrap items-center gap-4">
           <ButtonLink to="/katalog">{id.home.browse}</ButtonLink>
+          <ButtonLink to="/ketersediaan" variant="secondary">
+            {id.home.checkDates}
+          </ButtonLink>
           {/* Hidden while the silent sign-in is still being checked, so the links do not flash. */}
           {status === 'anonymous' && (
             <>
