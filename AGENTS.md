@@ -12,6 +12,11 @@ run it). This file holds only what an agent needs to work safely and quickly, an
   code, it goes here, not in the design doc.
 - After each phase, update the design doc's as-built sections in the same turn (version, status, roadmap row, risks, open
   decisions). Unbuilt Should/Could stories are removed from the final doc (§2.1).
+- **The study cheatsheet** is a Typst document outside this repo, in `..\X02-cheatsheet` (author's own request; its `README.md`
+  has the full checklist). It reads code excerpts straight from this repo by line number, so *editing an old file moves lines
+  in earlier chapters*. After any code change run `node check-anchors.mjs` there, and after each phase add the new phase's
+  chapters and refresh the status text (end of its README), then rebuild with `build.ps1`. Do it in the same turn as the
+  design-doc update.
 
 ## Working rules
 
