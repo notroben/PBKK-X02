@@ -1,15 +1,12 @@
-import { Injectable } from '@nestjs/common';
-
 /**
  * Counts how many orders hold each day of a city (design §5.4: an order holds a day once its
  * verified payments reach the deposit). It is the one thing the calendar needs that the
  * availability module does not own, so it sits behind this small class, the way `Clock` does.
  *
- * Orders arrive in Phase 4, and until then nothing can hold a day. The class bound in
- * `AvailabilityModule` is therefore `NoDateHolds`, which always answers "none". Phase 4 binds a
- * class that counts rows of the orders table instead. The rules in `date-state.ts` and the
- * endpoint do not change when it does, and a test can bind a fake that says "this day is held
- * twice", which is how `half` and `full` are tested before there is an order to hold anything.
+ * `OrderDateHolds` is the class bound in `AvailabilityModule`: it counts rows of the orders table.
+ * (Until Phase 4 there was no such table, and a class that always answered "none" stood in.) The
+ * rules in `date-state.ts` and the endpoint never needed to change, and a test can bind a fake
+ * that says "this day is held twice" to try `half` and `full` without arranging real orders.
  */
 export abstract class DateHolds {
   /**
@@ -21,12 +18,4 @@ export abstract class DateHolds {
     from: string,
     until: string,
   ): Promise<Map<string, number>>;
-}
-
-/** Phase 3: there are no orders yet, so no day is held. */
-@Injectable()
-export class NoDateHolds extends DateHolds {
-  countByDate(): Promise<Map<string, number>> {
-    return Promise.resolve(new Map<string, number>());
-  }
 }

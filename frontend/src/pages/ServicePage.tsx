@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom'
 import { getService, type AddonOffer } from '../api/catalogue.ts'
 import { ApiError } from '../api/http.ts'
 import { Badge } from '../components/Badge.tsx'
+import { ButtonLink } from '../components/ButtonLink.tsx'
 import { LoadError } from '../components/LoadError.tsx'
 import { ServiceThumb } from '../components/ServiceThumb.tsx'
 import { TextLink } from '../components/TextLink.tsx'
@@ -72,6 +73,11 @@ export function ServicePage() {
                   {pkg.isTopTier && <Badge tone="accent">{id.catalogue.topTier}</Badge>}
                 </div>
                 <p className="mt-4 text-2xl font-bold">{formatRupiah(pkg.price)}</p>
+                <div className="mt-auto pt-4">
+                  <ButtonLink to={`/pesan?layanan=${encodeURIComponent(detail.slug)}&paket=${encodeURIComponent(pkg.code)}`} wide>
+                    {id.servicePage.book}
+                  </ButtonLink>
+                </div>
               </li>
             ))}
           </ul>

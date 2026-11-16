@@ -6,8 +6,10 @@ import {
   CleanText,
   HasDigit,
   HasLetter,
+  IsDateText,
   IsMonth,
   IsSlug,
+  IsTimeText,
   IsWhatsapp,
   NormaliseEmail,
   NormaliseWhatsapp,
@@ -39,6 +41,12 @@ class Sample {
 
   @IsMonth()
   month: string;
+
+  @IsDateText()
+  day: string;
+
+  @IsTimeText()
+  time: string;
 }
 
 function build(input: Record<string, unknown>): Sample {
@@ -116,6 +124,8 @@ describe('validators report their own stable code', () => {
     notes: 'ok',
     slug: 'photobooth-klasik',
     month: '2026-11',
+    day: '2026-11-04',
+    time: '09:30',
   };
 
   it('accepts a valid sample', () => {
@@ -207,4 +217,44 @@ describe('validators report their own stable code', () => {
       'month:INVALID_MONTH',
     ]);
   });
+
+  it.each(['2026-11-04', '2028-02-29', '2099-12-31'])(
+    'INVALID_DATE accepts %p',
+    (day) => {
+      expect(codesFor({ ...valid, day })).toEqual([]);
+    },
+  );
+
+  it.each([
+    '',
+    '2026-02-30', // there is no 30 February
+    '2027-02-29', // 2027 is not a leap year
+    '2026-11-31',
+    '2026-13-01',
+    '2026-11', // a month is not a day
+    '2026-11-4', // the day needs two digits
+    '2026-11-04T00:00:00Z', // a time on the end
+    '1999-12-31',
+    'tomorrow',
+  ])('INVALID_DATE rejects %p', (day) => {
+    expect(codesFor({ ...valid, day })).toEqual(['day:INVALID_DATE']);
+  });
+
+  it('INVALID_DATE rejects a value that is not a string', () => {
+    expect(codesFor({ ...valid, day: 20261104 })).toEqual(['day:INVALID_DATE']);
+  });
+
+  it.each(['00:00', '09:30', '13:05', '23:59'])(
+    'INVALID_TIME accepts %p',
+    (time) => {
+      expect(codesFor({ ...valid, time })).toEqual([]);
+    },
+  );
+
+  it.each(['', '24:00', '9:30', '09:60', '09:30:00', '0930', '09.30', 'noon'])(
+    'INVALID_TIME rejects %p',
+    (time) => {
+      expect(codesFor({ ...valid, time })).toEqual(['time:INVALID_TIME']);
+    },
+  );
 });

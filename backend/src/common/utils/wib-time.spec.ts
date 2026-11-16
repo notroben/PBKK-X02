@@ -1,4 +1,4 @@
-import { addDays, datesOfMonth, todayWib } from './wib-time';
+import { addDays, datesOfMonth, isRealDate, todayWib } from './wib-time';
 
 describe('todayWib', () => {
   // WIB is UTC+7, so a new day starts in Jakarta at 17:00 UTC the evening before.
@@ -91,5 +91,34 @@ describe('datesOfMonth', () => {
         true,
       );
     }
+  });
+});
+
+describe('isRealDate', () => {
+  it.each([
+    '2026-11-04',
+    '2028-02-29',
+    '2026-12-31',
+    '2000-01-01',
+    '2099-12-31',
+  ])('accepts %s', (text) => {
+    expect(isRealDate(text)).toBe(true);
+  });
+
+  it.each([
+    ['a day that does not exist in that month', '2026-02-30'],
+    ['29 February in a common year', '2027-02-29'],
+    ['the 31st of a 30-day month', '2026-11-31'],
+    ['month 13', '2026-13-01'],
+    ['month 0', '2026-00-10'],
+    ['day 0', '2026-11-00'],
+    ['a year outside 2000 to 2099', '1999-12-31'],
+    ['a single-digit month', '2026-1-05'],
+    ['a time on the end', '2026-11-04T00:00:00Z'],
+    ['spaces around it', ' 2026-11-04'],
+    ['another separator', '2026/11/04'],
+    ['an empty string', ''],
+  ])('refuses %s', (_name, text) => {
+    expect(isRealDate(text)).toBe(false);
   });
 });

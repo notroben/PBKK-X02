@@ -14,7 +14,7 @@ run it). This file holds only what an agent needs to work safely and quickly, an
   decisions). Unbuilt Should/Could stories are removed from the final doc (§2.1).
 - **The study cheatsheet** is a Typst document outside this repo, in `..\X02-cheatsheet` (author's own request; its `README.md`
   has the full checklist). It reads code excerpts straight from this repo by line number, so *editing an old file moves lines
-  in earlier chapters*. After any code change run `node check-anchors.mjs` there, and after each phase add the new phase's
+  in earlier chapters*. After any code change run `node check-anchors.mjs` there (`node shift-anchors.mjs <chapter>` fixes excerpts whose code only moved), and after each phase add the new phase's
   chapters and refresh the status text (end of its README), then rebuild with `build.ps1`. Do it in the same turn as the
   design-doc update.
 
@@ -50,12 +50,13 @@ writing a long line; the lint config includes Prettier.
 
 - **Backend is NestJS 11 + Jest 30 + TypeORM 0.3, CommonJS.** Jest cannot load ESM-only packages, and `@nestjs/*` major 12 is
   ESM-only. Before any `pnpm add` in `backend/`, check `pnpm view <pkg> type exports` and install the CommonJS line
-  (`@nestjs/jwt@^11.0.2` was the fix). Still to come: `@nestjs/schedule`, `@nestjs/serve-static`, `nodemailer`, `multer`, `sharp`.
+  (`@nestjs/jwt@^11.0.2` was the fix). Phase 4 did this for `@nestjs/schedule` (`^6.1.3`: version 12 is ESM-only), `nodemailer` (10 has a `require` build, with `@types/nodemailer`) and `handlebars` (4, plain CommonJS). Still to come: `@nestjs/serve-static`, `multer`, `sharp`.
 - **pnpm 12 fails an install while a dependency has an unreviewed build script** (`ERR_PNPM_IGNORED_BUILDS`). Decide with
   `pnpm approve-builds '!pkg'` and keep the result in `backend/pnpm-workspace.yaml`. Denied so far: `argon2`, `@scarf/scarf`,
   `@parcel/watcher`, `unrs-resolver`; all work.
 - Frontend TypeScript is strict about syntax: no enums or constructor parameter properties (`erasableSyntaxOnly`), `import type`
   for types (`verbatimModuleSyntax`), explicit `.ts`/`.tsx` extensions in imports.
+- **Handlebars templates are assets, not TypeScript**: `nest-cli.json` copies `**/*.hbs` into `dist/` (and watches them). A new template is three files in `src/mail/templates/` (`<name>.subject.hbs`, `.html.hbs`, `.txt.hbs`), a name in `EMAIL_TEMPLATES` and its data in `EmailPayloads` (`mail/mail.types.ts`). Templates compile in strict mode at start-up, so a typo stops the app.
 - UUID keys use `gen_random_uuid()`; keep `uuidExtension: 'pgcrypto'` and `installExtensions: false` (D12).
 - Transactions that claim a date stay at `READ COMMITTED` (D13). `REPEATABLE READ` silently oversells.
 - Frontend lint (`oxlint`) enforces React's rules and is clean today; keep it clean. Calling `setState` inside an effect and
@@ -99,14 +100,16 @@ writing a long line; the lint config includes Prettier.
 
 - One `*.e2e-spec.ts` per feature, built on `test/helpers/`: `createTestApp()` (returns `app`, `dataSource`, `clock`,
   `resetThrottle`), `resetDatabase()`, `createUser()`, `createService()`, `createPackage()`, `createAddon()`, `offerAddon()`,
-  `createLocation()` and `createSlot()` in `factories.ts`, `accessTokenFor()` / `logIn()` in `auth.ts`, `FakeClock`. Call
-  `resetThrottle()` and `resetDatabase()` in `beforeEach`.
-- **Orders do not exist before Phase 4, so the calendar's held counts come from `DateHolds`** (`availability/date-holds.ts`). A test
+  `createLocation()`, `createSlot()` and `createOrder()` in `factories.ts`, `createShop()` / `orderBody()` / `quoteBody()` in `shop.ts` (a service, two packages, three add-ons and a city, and a valid request body), `countRows()` / `orderTableCounts()` in `database.ts`, `accessTokenFor()` / `logIn()` in `auth.ts`, `FakeClock`. Call
+  `resetThrottle()`, `mail.reset()` and `resetDatabase()` in `beforeEach`. `createTestApp()` always binds `FakeMailTransport` (returned as `mail`: `sent`, `attempts`, `failNext(n)`), so no test can reach SMTP.
+- **The calendar's held counts come from `DateHolds`**, bound to `OrderDateHolds` (real orders) since Phase 4; `availability-orders.e2e-spec.ts` uses real ones (`createOrder(…, { holdsDate: true, amountPaid: 500_000 })`; the database refuses `holdsDate` without the deposit paid). A test that wants a day held without arranging orders
   binds `FakeDateHolds` (`createTestApp({ override: (b) => b.overrideProvider(DateHolds).useValue(holds) })`) to say "this day is
   held twice". Set the fake clock explicitly (`clock.set('2026-11-03T05:00:00Z')`): the window depends on today.
 - **Settings are read once, when `AppModule` is first loaded**, so changing `process.env` inside a test is too late. A file that
   needs other settings imports `./helpers/short-booking-window` as its first import (see `booking-window-settings.e2e-spec.ts`);
   Jest gives each test file its own copy of the environment.
+- **Time in a test has two clocks.** `FakeClock` is what the application believes; PostgreSQL's `now()` is the real one. A raw `INSERT` that leaves a time column to its default (`next_attempt_at`, `created_at`) gets the real now, which is *later* than a fake clock set in the past, so the row is not yet due. Give the time explicitly. The application writes `orders.created_at`, `invoices.issued_at` and the outbox's `next_attempt_at` from the `Clock` for this reason.
+- **Lint wants `dataSource.query<T[]>(…)`, not `(await dataSource.query(…)) as T[]`** (`no-unnecessary-type-assertion`, not auto-fixable); `countRows()` covers the common case.
 - **Adding a public route means adding it to `PUBLIC_ROUTES` in `test/access-control.e2e-spec.ts`**; that sweep fails on any
   route that is open without being listed, and on any `/staff` or `/admin` route a customer can reach.
 - **A test is not trusted until it has failed.** After writing a security or concurrency test, break the code on purpose and
@@ -114,7 +117,7 @@ writing a long line; the lint config includes Prettier.
   not prove a lock exists: hold a row lock from a second connection instead (see the "row lock" test in `auth.e2e-spec.ts`).
 - Anything that touches login, cookies or the SPA's session also gets a real-browser check. Drive Chrome over the DevTools
   Protocol with a throw-away Node script (Node 22 has a global `WebSocket`; Chrome is at `C:\Program Files\Google\Chrome\Application\chrome.exe`;
-  use a scratch `--user-data-dir`). Keep such scripts out of the repo. Afterwards delete the accounts, sessions and catalogue rows the
+  use a scratch `--user-data-dir`). Keep such scripts out of the repo. The Phase 4 check (a booking, the email in Mailpit, three roles, 390 px) tagged everything it created `P4CHECK`, deleted it afterwards in the database and in Mailpit (`DELETE /api/v1/search?query=P4CHECK`), and put `order_code_seq` back with `setval`, so the author's first real order is still `FM-2026-0001`. Afterwards delete the accounts, sessions and catalogue rows the
   check created in the dev database (tag them, e.g. `P2CHECK`, so one query finds them), stop the servers, and kill only the Chrome
   processes you started: the author's own browser may be open.
 - Traps when scripting a browser: `POST /auth/login` allows 5 a minute per account, so log in through the API once and reuse the
@@ -123,6 +126,8 @@ writing a long line; the lint config includes Prettier.
   send you back where the last redirect came from; start each login from the home page. In development React's StrictMode runs a
   page's first effect twice, so a page's first request is sent twice and the first is cancelled: count requests after a click,
   not after a page load.
+- More browser-script traps from Phase 4: a page's own data can arrive after the page's first text (the confirmation box shows the code, then the bank details a request later), so wait for the exact text before asserting; a button that is disabled while a price loads ignores a click, so wait for it to be enabled; `history.state` survives a reload, so a "just placed" box driven by `location.state` shows again after refreshing that page; a worker with a 30 s timer means an email check must poll Mailpit for up to a minute.
+- **A mutation runner** (break one line, run the matching specs, restore, verify by hash) is how a test is shown to be able to fail. If it spawns jest through a shell, quote the test-path pattern: an unquoted `a|b` is a pipe, and the run silently tests nothing. A mutation that is *equivalent* (the line was redundant) passes by design: pick another.
 - The API a browser check talks to can be started from `dist/` with one provider replaced, which is how `half` was seen in a
   browser before orders existed: build the app with `Test.createTestingModule({ imports: [AppModule] })`, `overrideProvider(DateHolds)`,
   `configureApp(app)` and `listen(3000)`.
@@ -132,19 +137,14 @@ writing a long line; the lint config includes Prettier.
 `pnpm seed` creates admin, operator and two customers (password in the README), the demo catalogue (three services, nine
 packages, four add-ons) and three cities (Surabaya runs two events a day, Sidoarjo and Malang one) with 25 Dec 2026 and 1 Jan 2027
 closed in each. It is idempotent, never overwrites what an admin edited (a closed day an admin opened stays open), and refuses
-`NODE_ENV=production`. Later phases add their seeds to `src/database/seeds/run-seed.ts`.
+`NODE_ENV=production`. It creates no orders: an order is placed through the wizard (or the API), which is part of what the demo shows. Later phases add their seeds to `src/database/seeds/run-seed.ts`.
 
 ## Backlog for later phases (agent notes, not design)
 
-- Phase 4 reads the catalogue to price an order. Keep `PricingModule` as pure functions that take catalogue rows, with no database
-  access, and let `OrdersModule` load the rows (export what it needs from `CatalogueModule`). An order copies code, label and price.
-- Phase 4 also owns three loose ends from Phase 3. (1) Bind `DateHolds` to a class that counts `orders WHERE holds_date` per
-  `event_date` for a city and a date range (design §5.4), replace `NoDateHolds` in `AvailabilityModule`, and add an e2e that makes a
-  real order hold a day and expects `half` / `full` over HTTP (the fake can stay for the pure state cases). (2) An order's
-  `eventDate` must satisfy `isInWindow(date, availability.currentWindow())`; export `AvailabilityService` from its module and
-  answer an out-of-window date with a stable code such as `DATE_OUT_OF_RANGE`. (3) The wizard's date step reuses `MonthGrid`:
-  add `selected` / `onSelect`, keep `full` and unlisted days disabled, and make `kota` / `bulan` drive it as they drive
-  `/ketersediaan`.
+- **Phase 5 builds on these Phase 4 facts.** `orders` already has `holds_date`, `amount_paid`, `dp_required` and `status`, and the database refuses `holds_date` without `amount_paid >= dp_required`; the claim sets them together. `OrderDateHolds` already counts `holds_date` orders, so a claimed date shows as `half` / `full` with no calendar change. `invoices` has no `payment_id` or `status` yet: the Phase 5 migration adds `payments` and those columns (and the LUNAS mark), and `InvoicesService` gains `issueForPayment(manager, …)` beside `issueOpening`.
+- **Phase 5 must extend three Phase 4 rules.** (1) `OrdersService.cancel` refuses on `status` and `amount_paid`; once `payments` exists it must also refuse while a proof is *pending* (`409`, design §5.3). (2) Per-customer limits are counted in the database, as the hourly order limit is (the throttler runs before the user is known): do the proof upload's 10 an hour the same way. (3) `OrderPage`'s `PlacedNotice` and `id.orders.proofSoon` say that uploading a proof is coming: replace them with the upload form.
+- **More emails** (proof submitted → active staff, payment approved, payment rejected): add the template files, the name and the payload type (see Dependencies and tooling). The staff recipients are the active operators and admins; the payload should be a snapshot, like `order-created`'s. Enqueue inside the same transaction as the change. `email_outbox` already has `dedupe_key`; use it.
+- The staff area is `/staf` (the order list) and `/staf/pesanan/:orderId`. The verification queue joins it in Phase 5 (add a nav link and a route under `RequireRole`).
 - Phase 5's date claim is the recipe in design §5.4: `INSERT … ON CONFLICT DO NOTHING` into `availability_slots`, then
   `findOne(…, { lock: { mode: 'pessimistic_write' } })` on that row, then count. `UNIQUE (location_id, date)` is what makes the
   upsert safe. Nothing for it exists in `AvailabilityModule` yet; the spike in `test/spikes/` shows the shape.
@@ -152,9 +152,9 @@ closed in each. It is idempotent, never overwrites what an admin edited (a close
   delete; `IN_USE` for a city comes from the orders' foreign key, so it needs no check of its own.
 - Service images (Should, Phase 6 item 7) need `files` and `service_images`, multer, and `sharp` (check `pnpm view sharp type exports`
   first). Helmet sends `Cross-Origin-Resource-Policy: same-origin`; relax it for the public image route only.
-- Per-route throttles still to add with `@Throttle` (design §6.5): quote 60/min, create order 10/h per user, proof upload 10/h
-  per user. Per-user limits need a `getTracker` that reads the user id.
+- Per-route throttles (design §6.5): login, register and quote are `@Throttle` (per address); the order limit is counted in the database. Still to come: forgot-password 5/h (Phase 6) and the proof upload's 10 an hour per customer (Phase 5, counted in the database like the order limit).
 - Admin pages are in the main bundle, not lazy-loaded. Fine at this size; split by route if the bundle grows.
-- Phase 4 introduces the email outbox; Phase 6 adds a refresh-token cleanup job and `invited` status if U-19 is built.
+- The email outbox and its 30-second timer exist (`MailModule`, `TasksModule`); Phase 6 adds its jobs to `TasksService` (a refresh-token cleanup, the expiry sweep: `orders.expires_at` is stored but nothing acts on it yet) and an `invited` status if U-19 is built. A job takes a Postgres advisory lock if it must not run twice; the outbox does not, `SKIP LOCKED` is enough.
+- `MonthGrid`, `MonthNav`, `useAsync`, `useDebouncedDraft`, `problemsFrom` and `formatRupiah` / `formatDate` (`lib/dates.ts`) are the shared pieces; the booking wizard lives in `src/booking/` (draft in `sessionStorage`, one component per step) and `pages/BookingPage.tsx`.
 - A failed auto-login right after a successful registration shows the login error although the account exists (rare); revisit
   if it ever shows up in the demo.

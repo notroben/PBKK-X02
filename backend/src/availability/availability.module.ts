@@ -1,18 +1,25 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { LocationsModule } from '../locations/locations.module';
+import { Order } from '../orders/order.entity';
 import { AvailabilitySlot } from './availability-slot.entity';
 import { AvailabilityController } from './availability.controller';
 import { AvailabilityService } from './availability.service';
-import { DateHolds, NoDateHolds } from './date-holds';
+import { DateHolds } from './date-holds';
+import { OrderDateHolds } from './order-date-holds';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([AvailabilitySlot]), LocationsModule],
+  // `Order` is read, never written: the calendar only counts the orders that hold a day.
+  imports: [
+    TypeOrmModule.forFeature([AvailabilitySlot, Order]),
+    LocationsModule,
+  ],
   controllers: [AvailabilityController],
   providers: [
     AvailabilityService,
-    // Phase 4 swaps this for a class that counts the orders holding each day.
-    { provide: DateHolds, useClass: NoDateHolds },
+    { provide: DateHolds, useClass: OrderDateHolds },
   ],
+  // Orders ask it which dates can be booked.
+  exports: [AvailabilityService],
 })
 export class AvailabilityModule {}

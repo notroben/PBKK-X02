@@ -34,5 +34,7 @@ import { ServicePackage } from './entities/service-package.entity';
     AdminPackagesService,
     AdminAddonsService,
   ],
+  // Orders price a package from the catalogue's rows.
+  exports: [CatalogueService],
 })
 export class CatalogueModule {}

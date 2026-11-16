@@ -5,7 +5,11 @@ import { Addon } from '../../src/catalogue/entities/addon.entity';
 import { EventService } from '../../src/catalogue/entities/event-service.entity';
 import { ServiceAddon } from '../../src/catalogue/entities/service-addon.entity';
 import { ServicePackage } from '../../src/catalogue/entities/service-package.entity';
+import { addDays } from '../../src/common/utils/wib-time';
 import { Location } from '../../src/locations/location.entity';
+import { OrderItem } from '../../src/orders/order-item.entity';
+import { Order, OrderStatus } from '../../src/orders/order.entity';
+import type { PaymentChoice } from '../../src/pricing/quote';
 import { User, UserRole, UserStatus } from '../../src/users/user.entity';
 
 /** The password every factory-made user has unless a test picks another. */
@@ -214,4 +218,83 @@ export async function createSlot(
   return slots.save(
     slots.create({ locationId: location.id, date, ...overrides }),
   );
+}
+
+let orderSequence = 0;
+
+export interface OrderOverrides {
+  code?: string;
+  status?: OrderStatus;
+  eventDate?: string;
+  eventStartTime?: string;
+  customerName?: string;
+  customerWhatsapp?: string;
+  total?: number;
+  paymentChoice?: PaymentChoice;
+  dpRequired?: number;
+  amountPaid?: number;
+  holdsDate?: boolean;
+  createdAt?: Date;
+  expiresAt?: Date;
+  cancelledAt?: Date | null;
+  /** The label of the order's one package line. */
+  packageLabel?: string;
+}
+
+/**
+ * Inserts an order straight into the database, with one package line, skipping the API: tests
+ * about listing or holding a day should not depend on placing an order working. The defaults are
+ * a full-payment order for a day in December 2026. To make it hold its day, say so and give it
+ * what the database requires of such an order: `{ holdsDate: true, amountPaid: 500_000 }`.
+ * (There is no invoice: the tests that need one place the order through the API.)
+ */
+export async function createOrder(
+  dataSource: DataSource,
+  user: Pick<User, 'id'>,
+  location: Pick<Location, 'id'>,
+  overrides: OrderOverrides = {},
+): Promise<Order> {
+  const n = ++orderSequence;
+  const orders = dataSource.getRepository(Order);
+  const eventDate = overrides.eventDate ?? '2026-12-12';
+  const total = overrides.total ?? 1_400_000;
+  const paymentChoice = overrides.paymentChoice ?? 'full';
+
+  const order = await orders.save(
+    orders.create({
+      // Not the `FM-2026-0001` shape of real codes, so it can never collide with one the API issues.
+      code: overrides.code ?? `FM-TEST-${String(n).padStart(4, '0')}`,
+      userId: user.id,
+      customerName: overrides.customerName ?? `Pemesan ${n}`,
+      customerWhatsapp: overrides.customerWhatsapp ?? '6281234567890',
+      locationId: location.id,
+      eventDate,
+      eventStartTime: overrides.eventStartTime ?? '19:00',
+      eventAddress: 'Jl. Contoh No. 5, Surabaya',
+      status: overrides.status ?? OrderStatus.AwaitingPayment,
+      total,
+      paymentChoice,
+      dpRequired: overrides.dpRequired ?? Math.min(500_000, total),
+      amountPaid: overrides.amountPaid ?? 0,
+      balanceDueBy: paymentChoice === 'dp' ? addDays(eventDate, -3) : null,
+      expiresAt: overrides.expiresAt ?? new Date('2099-01-01T00:00:00Z'),
+      holdsDate: overrides.holdsDate ?? false,
+      cancelledAt: overrides.cancelledAt ?? null,
+      ...(overrides.createdAt && { createdAt: overrides.createdAt }),
+    }),
+  );
+  const items = dataSource.getRepository(OrderItem);
+  await items.save(
+    items.create({
+      orderId: order.id,
+      position: 0,
+      kind: 'package',
+      refCode: 'basic',
+      label: overrides.packageLabel ?? 'Basic 2 Jam',
+      qty: 1,
+      unitPrice: total,
+      lineTotal: total,
+    }),
+  );
+  return order;
 }

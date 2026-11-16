@@ -1,0 +1,30 @@
+Halo {{invoice.customer.name}},
+
+Terima kasih sudah memesan di {{invoice.company.name}}! Pesananmu sudah kami catat dengan kode {{invoice.orderCode}}.
+
+TANGGAL ACARAMU BELUM TERKUNCI. Tanggal baru terkunci setelah pembayaran sebesar DP {{rupiah invoice.payment.dpRequired}} kami verifikasi. Sampai saat itu, pelanggan lain masih bisa memesan tanggal yang sama.
+
+ACARA
+{{date invoice.event.date}}, pukul {{invoice.event.startTime}} WIB
+{{invoice.event.city}}
+{{invoice.event.address}}
+
+PESANAN
+{{#each invoice.items}}
+- {{label}}{{#if (eq kind "addon")}} x {{qty}}{{/if}}: {{rupiah lineTotal}}
+{{/each}}
+Total: {{rupiah invoice.total}}
+
+CARA MEMBAYAR
+{{#if (eq invoice.payment.choice "dp")}}
+Kamu memilih bayar DP. Transfer {{rupiah invoice.payment.amountDueNow}} sekarang, dan sisanya paling lambat {{date invoice.payment.balanceDueBy}}.
+{{else}}
+Kamu memilih bayar lunas. Transfer {{rupiah invoice.payment.amountDueNow}}.
+{{/if}}
+{{invoice.company.bankName}} {{invoice.company.bankAccount}}
+a.n. {{invoice.company.bankHolder}}
+
+Pesanan ini berlaku sampai {{moment invoice.payment.expiresAt}}.
+
+Lihat pesanan dan faktur: {{orderUrl}}
+Nomor faktur: {{invoice.number}}

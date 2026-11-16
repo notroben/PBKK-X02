@@ -6,14 +6,17 @@ import {
   IsBoolean,
   IsEnum,
   IsInt,
+  IsString,
   Matches,
   Max,
+  MaxLength,
   Min,
   MinLength,
   validateSync,
   type ValidationError,
 } from 'class-validator';
 import { DURATION_PATTERN } from '../common/utils/duration';
+import { MAX_PRICE } from '../common/utils/money';
 
 export enum NodeEnv {
   Development = 'development',
@@ -116,6 +119,85 @@ export class EnvironmentVariables {
   @Min(1)
   @Max(1095)
   MAX_HORIZON_DAYS: number = 365;
+
+  /**
+   * Verified payments that reach this many rupiah (or the whole price, when that is less) lock the
+   * date. It is the deposit, "DP" (design §5.2).
+   */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PRICE)
+  DP_MINIMUM: number = 500_000;
+
+  /**
+   * The balance is due this many days before the event (H-3), and an event closer than that cannot
+   * be paid in two parts: it is paid in full (design §5.2).
+   */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(60)
+  BALANCE_DUE_DAYS: number = 3;
+
+  /** How long an order stays open for payment, in hours, counted from when it was placed. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(720)
+  ORDER_VALID_HOURS: number = 48;
+
+  /**
+   * Who the invoices come from and where to pay. Fictional by default: the real details are the
+   * business's to set in `.env`, and never belong in the repository (design R14).
+   */
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  COMPANY_NAME: string = 'FotoMpel';
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  COMPANY_ADDRESS: string = 'Jl. Contoh No. 1, Surabaya';
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  COMPANY_BANK_NAME: string = 'Bank Contoh';
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(40)
+  COMPANY_BANK_ACCOUNT: string = '0000 0000 00';
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  COMPANY_BANK_HOLDER: string = 'FotoMpel (contoh)';
+
+  /** The mail server the outbox sends through. Development uses Mailpit from docker-compose.yml. */
+  @IsString()
+  @MinLength(1)
+  SMTP_HOST: string = 'localhost';
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  SMTP_PORT: number = 1025;
+
+  /** The "From" of every email. */
+  @IsString()
+  @MinLength(3)
+  MAIL_FROM: string = 'FotoMpel <no-reply@fotompel.test>';
+
+  /** Where the web app lives, for the links in emails. No trailing slash. */
+  @Matches(/^https?:\/\/[^\s/]+$/, {
+    message:
+      'APP_URL must look like http://localhost:5173 (no path, no trailing slash)',
+  })
+  APP_URL: string = 'http://localhost:5173';
 }
 
 /** The database name in a postgres URL, or "" when the URL cannot be parsed. */

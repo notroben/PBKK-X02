@@ -73,10 +73,21 @@ Updating from an earlier phase? Run `pnpm migration:run` and `pnpm seed` again.
 | Calendar: pick a city and step through the months to see which dates are free | http://localhost:5173/ketersediaan | anyone |
 | Catalogue admin: services, packages, add-ons and which service offers which | http://localhost:5173/admin/katalog | admin only |
 | Register and log in | http://localhost:5173/daftar · /masuk | anyone |
+| **Booking wizard**: package and add-ons, city and date, payment and contact, review. The price shown is always the server's | http://localhost:5173/pesan | a customer |
+| My orders: filter by status and event date, find by part of the code, pages | http://localhost:5173/pesanan | a customer |
+| One order (with a "how to pay" box right after placing it, and a cancel button while nothing is paid) and its invoice, ready to print or save as PDF | http://localhost:5173/pesanan/… · /faktur/… | the customer whose it is, and staff |
+| Every order: search by code, name or WhatsApp number; filter by status, city, event dates and "not yet paid"; sort; pages | http://localhost:5173/staf | operator or admin |
+
+Try it: log in as `budi@example.com`, open a service and press **Pesan paket ini**, go through the four steps, and place the
+order. You get an order code, an invoice (`FM/2026/0001/01`) and, within 30 seconds, the "order created" email in Mailpit
+(http://localhost:8025): the API only writes the email to an outbox, and a worker sends it. Then log in as
+`operator@fotompel.test` and find the order in `/staf`.
 
 In the calendar, 25 December and 1 January are full (the seed closes them). Tomorrow is the first date that can be booked
-(`MIN_LEAD_DAYS` in `backend/.env.example`). A day only turns *sebagian* (partly taken) once a verified payment takes one of
-Surabaya's two places, which needs the payment flow of Phase 5.
+(`MIN_LEAD_DAYS` in `backend/.env.example`). **Placing an order does not take a date**: a day only turns *sebagian* (partly
+taken) or *penuh* once a verified payment takes one of its places, which needs the payment flow of Phase 5. The booking and
+mail settings (`DP_MINIMUM`, `BALANCE_DUE_DAYS`, `ORDER_VALID_HOURS`, `COMPANY_*`, `SMTP_*`, `APP_URL`) all have defaults, so an
+existing `.env` keeps working; they are listed in `backend/.env.example`. The company and bank details on invoices are fictional.
 
 ## Test it
 

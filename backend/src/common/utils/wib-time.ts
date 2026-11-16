@@ -36,3 +36,19 @@ export function datesOfMonth(month: string): string[] {
   }
   return dates;
 }
+
+/**
+ * Whether `text` is a real calendar day written `2026-11-04`, years 2000 to 2099. A pattern alone
+ * would accept `2026-02-30`, and some date parsers quietly turn that into 2 March; so the day is
+ * also required to come back unchanged from a round trip through a real date.
+ */
+export function isRealDate(text: string): boolean {
+  if (!/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(text)) {
+    return false;
+  }
+  const milliseconds = Date.parse(`${text}T00:00:00Z`);
+  return (
+    Number.isFinite(milliseconds) &&
+    new Date(milliseconds).toISOString().slice(0, 10) === text
+  );
+}

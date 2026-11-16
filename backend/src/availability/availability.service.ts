@@ -5,14 +5,16 @@ import { Between, Repository } from 'typeorm';
 import { Clock } from '../common/clock/clock';
 import { datesOfMonth, todayWib } from '../common/utils/wib-time';
 import type { EnvironmentVariables } from '../config/env.validation';
+import { Location } from '../locations/location.entity';
 import { LocationsService } from '../locations/locations.service';
 import { AvailabilitySlot } from './availability-slot.entity';
+import { dateOutOfRange, dateUnavailable } from './availability.errors';
 import {
   type BookingWindow,
   bookingWindow,
   isInWindow,
 } from './booking-window';
-import { dateState, effectiveCapacity } from './date-state';
+import { type DateState, dateState, effectiveCapacity } from './date-state';
 import { DateHolds } from './date-holds';
 import { DayStateDto } from './dto/availability-responses.dto';
 
@@ -74,19 +76,48 @@ export class AvailabilityService {
     ]);
     const slotOf = new Map(slots.map((slot) => [slot.date, slot]));
 
-    return dates.map((date) => {
-      const slot = slotOf.get(date);
-      return DayStateDto.of(
+    return dates.map((date) =>
+      DayStateDto.of(
         date,
-        dateState({
-          held: held.get(date) ?? 0,
-          capacity: effectiveCapacity(
-            location.dailyCapacity,
-            slot?.capacityOverride,
-          ),
-          blocked: slot?.isBlocked ?? false,
-        }),
-      );
-    });
+        stateOf(location, slotOf.get(date), held.get(date) ?? 0),
+      ),
+    );
   }
+
+  /**
+   * Checks that one date of one city can be booked right now, for a quote or an order that names
+   * a date of its own. Returns the city, since the caller needs it next.
+   *
+   * It is the same judgement as the month view (same window, same state rule), so the calendar
+   * and an order can never disagree about a date. It is also only advice: an order claims no
+   * date, and the real check is the locked count when a payment is verified (design §5.4).
+   *
+   * @throws LOCATION_NOT_FOUND (404), DATE_OUT_OF_RANGE (422), DATE_UNAVAILABLE (409)
+   */
+  async assertBookable(locationId: string, date: string): Promise<Location> {
+    const location = await this.locations.getActive(locationId);
+    if (!isInWindow(date, this.currentWindow())) throw dateOutOfRange();
+
+    const [slot, held] = await Promise.all([
+      this.slots.findOneBy({ locationId: location.id, date }),
+      this.holds.countByDate(location.id, date, date),
+    ]);
+    if (stateOf(location, slot ?? undefined, held.get(date) ?? 0) === 'full') {
+      throw dateUnavailable();
+    }
+    return location;
+  }
+}
+
+/** One day's label, from the city, what is special about the day (if anything) and how many orders hold it. */
+function stateOf(
+  location: Location,
+  slot: AvailabilitySlot | undefined,
+  held: number,
+): DateState {
+  return dateState({
+    held,
+    capacity: effectiveCapacity(location.dailyCapacity, slot?.capacityOverride),
+    blocked: slot?.isBlocked ?? false,
+  });
 }

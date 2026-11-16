@@ -13,11 +13,12 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 export function RootLayout() {
   const { status, user, logout } = useAuth()
   const isStaff = user?.role === 'operator' || user?.role === 'admin'
+  const isCustomer = user?.role === 'customer'
   const isAdmin = user?.role === 'admin'
 
   return (
     <div className="flex min-h-screen flex-col bg-stone-50 text-stone-900">
-      <header className="border-b border-stone-200 bg-white">
+      <header className="border-b border-stone-200 bg-white print:hidden">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3">
           <Link to="/" aria-label={id.brand}>
             <Logo />
@@ -32,6 +33,16 @@ export function RootLayout() {
             <NavLink to="/ketersediaan" className={navLinkClass}>
               {id.nav.availability}
             </NavLink>
+            {isCustomer && (
+              <>
+                <NavLink to="/pesan" className={navLinkClass}>
+                  {id.nav.book}
+                </NavLink>
+                <NavLink to="/pesanan" end className={navLinkClass}>
+                  {id.nav.orders}
+                </NavLink>
+              </>
+            )}
             {isStaff && (
               <NavLink to="/staf" className={navLinkClass}>
                 {id.nav.staff}
@@ -68,11 +79,11 @@ export function RootLayout() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 print:max-w-none print:p-0">
         <Outlet />
       </main>
 
-      <footer className="border-t border-stone-200 bg-white">
+      <footer className="border-t border-stone-200 bg-white print:hidden">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4 text-xs text-stone-500">
           <span>{id.footer.copyright}</span>
           <ApiStatus />

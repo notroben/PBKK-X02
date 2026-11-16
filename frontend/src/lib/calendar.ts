@@ -53,3 +53,17 @@ export function weeksOf(month: string): (string | null)[][] {
   for (let start = 0; start < places.length; start += 7) weeks.push(places.slice(start, start + 7))
   return weeks
 }
+
+/**
+ * How many months ahead the month buttons go: a year, which is what the default booking horizon
+ * allows (design §3.5). The server still decides which dates in those months can really be
+ * booked; this only keeps the buttons from walking into years where nothing ever can.
+ */
+export const MONTHS_AHEAD = 12
+
+/** The month asked for in the address, or this month when it is missing, nonsense, past or too far ahead. */
+export function readMonth(wanted: string | null, thisMonth: string): string {
+  if (!isMonth(wanted)) return thisMonth
+  const ahead = monthsBetween(thisMonth, wanted)
+  return ahead >= 0 && ahead <= MONTHS_AHEAD ? wanted : thisMonth
+}

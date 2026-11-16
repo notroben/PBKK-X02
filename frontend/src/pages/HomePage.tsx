@@ -29,11 +29,17 @@ export function HomePage() {
         )}
 
         <div className="mt-8 flex flex-wrap items-center gap-4">
-          <ButtonLink to="/katalog">{id.home.browse}</ButtonLink>
+          {user?.role === 'customer' && <ButtonLink to="/pesan">{id.home.bookNow}</ButtonLink>}
+          <ButtonLink to="/katalog" variant={user?.role === 'customer' ? 'secondary' : 'primary'}>
+            {id.home.browse}
+          </ButtonLink>
           <ButtonLink to="/ketersediaan" variant="secondary">
             {id.home.checkDates}
           </ButtonLink>
           {/* Hidden while the silent sign-in is still being checked, so the links do not flash. */}
+          {user?.role === 'customer' && (
+            <TextLink to="/pesanan">{id.home.myOrders}</TextLink>
+          )}
           {status === 'anonymous' && (
             <>
               <ButtonLink to="/daftar" variant="secondary">

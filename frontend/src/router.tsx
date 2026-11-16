@@ -2,13 +2,17 @@ import { createBrowserRouter } from 'react-router-dom'
 import { GuestOnly, RequireAuth, RequireRole } from './auth/guards.tsx'
 import { RootLayout } from './layouts/RootLayout.tsx'
 import { AvailabilityPage } from './pages/AvailabilityPage.tsx'
+import { BookingPage } from './pages/BookingPage.tsx'
 import { CatalogPage } from './pages/CatalogPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
+import { InvoicePage } from './pages/InvoicePage.tsx'
 import { LoginPage } from './pages/LoginPage.tsx'
+import { MyOrdersPage } from './pages/MyOrdersPage.tsx'
 import { NotFoundPage } from './pages/NotFoundPage.tsx'
+import { OrderPage } from './pages/OrderPage.tsx'
 import { RegisterPage } from './pages/RegisterPage.tsx'
 import { ServicePage } from './pages/ServicePage.tsx'
-import { StaffHomePage } from './pages/StaffHomePage.tsx'
+import { StaffOrdersPage } from './pages/StaffOrdersPage.tsx'
 import { AdminCataloguePage } from './pages/admin/AdminCataloguePage.tsx'
 import { AdminServicePage } from './pages/admin/AdminServicePage.tsx'
 
@@ -37,8 +41,21 @@ export const router = createBrowserRouter([
         element: <RequireAuth />,
         children: [
           {
+            element: <RequireRole roles={['customer']} />,
+            children: [
+              { path: 'pesan', element: <BookingPage /> },
+              { path: 'pesanan', element: <MyOrdersPage /> },
+            ],
+          },
+          // Customers and staff both open an order or an invoice; the API decides whose is whose.
+          { path: 'pesanan/:orderId', element: <OrderPage /> },
+          { path: 'faktur/:invoiceId', element: <InvoicePage /> },
+          {
             element: <RequireRole roles={['operator', 'admin']} />,
-            children: [{ path: 'staf', element: <StaffHomePage /> }],
+            children: [
+              { path: 'staf', element: <StaffOrdersPage /> },
+              { path: 'staf/pesanan/:orderId', element: <OrderPage /> },
+            ],
           },
           {
             element: <RequireRole roles={['admin']} />,

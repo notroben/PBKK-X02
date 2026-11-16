@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from './auth/auth.module';
@@ -13,7 +14,11 @@ import {
 } from './config/env.validation';
 import { buildDataSourceOptions } from './database/data-source-options';
 import { HealthModule } from './health/health.module';
+import { InvoicesModule } from './invoices/invoices.module';
 import { LocationsModule } from './locations/locations.module';
+import { MailModule } from './mail/mail.module';
+import { OrdersModule } from './orders/orders.module';
+import { TasksModule } from './tasks/tasks.module';
 import { UsersModule } from './users/users.module';
 
 type Config = ConfigService<EnvironmentVariables, true>;
@@ -47,12 +52,19 @@ type Config = ConfigService<EnvironmentVariables, true>;
         retryDelay: 1000,
       }),
     }),
+    // Timers (the outbox worker) run in development and production, never in tests: a test calls
+    // the job directly, so it never waits for a clock and never races one (design §8.3).
+    ...(process.env.NODE_ENV === 'test' ? [] : [ScheduleModule.forRoot()]),
     ClockModule,
     UsersModule,
     AuthModule,
     CatalogueModule,
     LocationsModule,
     AvailabilityModule,
+    MailModule,
+    InvoicesModule,
+    OrdersModule,
+    TasksModule,
     HealthModule,
   ],
   providers: [

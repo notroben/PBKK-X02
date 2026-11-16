@@ -8,7 +8,12 @@ import {
 } from '../common/pagination/paginated';
 import type { PaginationQueryDto } from '../common/pagination/pagination-query.dto';
 import { escapeLike } from '../common/utils/like';
-import { invalidPriceRange, serviceNotFound } from './catalogue.errors';
+import type { AddonOffer, PricedPackage } from '../pricing/quote';
+import {
+  invalidPriceRange,
+  packageNotFound,
+  serviceNotFound,
+} from './catalogue.errors';
 import {
   PackageResultDto,
   ServiceDetailDto,
@@ -82,6 +87,47 @@ export class CatalogueService {
       }),
     ]);
     return ServiceDetailDto.from(service, packages, rules);
+  }
+
+  /**
+   * The rows an order is priced from: one package of an active service, and every rule that
+   * service has for an add-on. It hands the rows over as they are and lets `quote()` judge them
+   * (a package or add-on that is switched off is refused there, with its own code), so pricing
+   * stays a pure function that never reads the database.
+   *
+   * @throws SERVICE_NOT_FOUND, PACKAGE_NOT_FOUND (both 404)
+   */
+  async loadForPricing(
+    serviceSlug: string,
+    packageCode: string,
+  ): Promise<{ pkg: PricedPackage; offers: AddonOffer[] }> {
+    const service = await this.services.findOneBy({
+      slug: serviceSlug,
+      isActive: true,
+    });
+    if (!service) throw serviceNotFound();
+    const pkg = await this.packages.findOneBy({
+      serviceId: service.id,
+      code: packageCode,
+    });
+    if (!pkg) throw packageNotFound();
+
+    const rules = await this.rules.find({
+      where: { serviceId: service.id },
+      relations: { addon: true },
+    });
+    const offers: AddonOffer[] = rules.map((rule) => ({
+      code: rule.addon.code,
+      label: rule.addon.label,
+      price: rule.addon.price,
+      unit: rule.addon.unit,
+      maxQty: rule.addon.maxQty,
+      capByDuration: rule.addon.capByDuration,
+      isActive: rule.addon.isActive,
+      isEnabled: rule.isEnabled,
+      requiresTopTier: rule.requiresTopTier,
+    }));
+    return { pkg, offers };
   }
 
   /** Searches, filters, sorts and pages through every active package of every active service. */

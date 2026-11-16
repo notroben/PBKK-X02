@@ -7,6 +7,7 @@ import {
   type ValidationOptions,
 } from 'class-validator';
 import { isValidWhatsapp, normaliseWhatsapp } from '../utils/phone';
+import { isRealDate } from '../utils/wib-time';
 
 /**
  * Builds a validator whose failure is reported under its own stable code. class-validator names a
@@ -85,6 +86,22 @@ export const IsMonth = createValidator(
   'INVALID_MONTH',
   'must be a month written like 2026-11',
   (value) => typeof value === 'string' && MONTH_PATTERN.test(value),
+);
+
+/** A real calendar day written the way the API writes it: `2026-11-04` (not `2026-02-30`). */
+export const IsDateText = createValidator(
+  'INVALID_DATE',
+  'must be a real date written like 2026-11-04',
+  (value) => typeof value === 'string' && isRealDate(value),
+);
+
+/** A time of day on a 24-hour clock, `09:30`: two digits, a colon, two digits. */
+export const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export const IsTimeText = createValidator(
+  'INVALID_TIME',
+  'must be a time of day written like 09:30',
+  (value) => typeof value === 'string' && TIME_PATTERN.test(value),
 );
 
 /**
