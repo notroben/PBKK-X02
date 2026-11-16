@@ -32,125 +32,149 @@ interface SeedService {
 }
 
 /**
- * A fictional catalogue (decision R14): the names, descriptions and prices are invented for this
- * project and are not those of any real business. Sort orders go up in tens so that a package
- * can later be slotted between two others.
+ * The catalogue follows the public service page of the business this project is made for (design
+ * R14, O22): the same services, tiers, durations, prices and add-on rules. The descriptions are
+ * written fresh. Only public information is used here: no client data, bank details or `.env`.
+ *
+ * Left out on purpose: the page's fourth service, "Photobox", which is sold per full day (1 or 3
+ * days of 12 hours), while an order here is one event date. Sort orders go up in tens so that a
+ * package can later be slotted between two others.
+ *
+ * Add-on rules as the page states them: the extra hours are only for the top tier ("Ultimate"),
+ * and extra hours, keychains and magnets are counted in hours, at most the package's own hours.
+ * The projector is one physical unit.
  */
 export const SEED_ADDONS: readonly SeedAddon[] = [
   {
+    code: 'projector',
+    label: 'Projector',
+    price: 700_000,
+    unit: 'unit',
+    maxQty: 1,
+    capByDuration: false,
+  },
+  {
     code: 'extra-hour',
     label: 'Tambah durasi',
-    price: 350_000,
+    price: 500_000,
     unit: 'jam',
-    maxQty: 4,
+    maxQty: null,
     capByDuration: true,
   },
   {
-    code: 'custom-frame',
-    label: 'Desain frame custom',
-    price: 250_000,
-    unit: 'desain',
-    maxQty: 1,
-    capByDuration: false,
+    code: 'keychain',
+    label: 'Keychain',
+    price: 500_000,
+    unit: 'jam',
+    maxQty: null,
+    capByDuration: true,
   },
   {
-    code: 'backdrop-premium',
-    label: 'Backdrop premium',
-    price: 400_000,
-    unit: 'set',
-    maxQty: 1,
-    capByDuration: false,
-  },
-  {
-    code: 'props-set',
-    label: 'Set properti lucu',
-    price: 150_000,
-    unit: 'set',
-    maxQty: 2,
-    capByDuration: false,
+    code: 'magnet',
+    label: 'Magnet',
+    price: 500_000,
+    unit: 'jam',
+    maxQty: null,
+    capByDuration: true,
   },
 ];
 
 export const SEED_SERVICES: readonly SeedService[] = [
   {
-    slug: 'photobooth-klasik',
-    name: 'Photobooth Klasik',
-    tagline: 'Cetak foto instan, lengkap dengan frame pilihanmu',
+    slug: 'photobooth-event',
+    name: 'Photobooth Event',
+    tagline: 'Foto dicetak langsung, sebanyak yang tamu mau',
     description:
-      'Photobooth dengan cetak foto instan untuk pernikahan, ulang tahun, atau acara kantor. Tamu berfoto, foto langsung tercetak, dan semua file digital bisa diunduh setelah acara.\n\nSudah termasuk operator, properti foto, dan desain frame standar.',
+      'Photobooth lengkap dengan backdrop sesuai tema dan keeper yang mendampingi tamu. Cetak paper frame tanpa batas selama durasi paket, dan semua foto juga tersedia sebagai GIF dan softfile.\n\nCocok untuk pernikahan, acara kantor, ulang tahun, dan pameran. Frame custom, lighting profesional, dan aksesoris sudah termasuk di semua paket.',
     packages: [
       {
-        code: 'basic',
-        label: 'Basic 2 Jam',
+        code: 'classic',
+        label: 'Photobooth Classic',
         durationHours: 2,
-        price: 1_400_000,
+        price: 2_800_000,
       },
-      { code: 'plus', label: 'Plus 3 Jam', durationHours: 3, price: 1_950_000 },
       {
-        code: 'premium',
-        label: 'Premium 4 Jam',
+        code: 'moderate',
+        label: 'Photobooth Moderate',
+        durationHours: 3,
+        price: 3_500_000,
+      },
+      {
+        code: 'ultimate',
+        label: 'Photobooth Ultimate',
         durationHours: 4,
-        price: 2_650_000,
+        price: 4_000_000,
         isTopTier: true,
       },
     ],
     addons: [
-      { code: 'extra-hour' },
-      { code: 'custom-frame' },
-      { code: 'backdrop-premium', requiresTopTier: true },
-      { code: 'props-set' },
+      { code: 'projector' },
+      { code: 'extra-hour', requiresTopTier: true },
+      { code: 'keychain' },
+      { code: 'magnet' },
     ],
   },
   {
-    slug: 'video-booth-360',
-    name: 'Video Booth 360°',
-    tagline: 'Rekam momen dari semua sisi',
+    slug: 'videobooth-360',
+    name: 'Videobooth 360',
+    tagline: 'Video berputar yang siap dibagikan ke media sosial',
     description:
-      'Platform berputar dengan kamera 360° yang menghasilkan video slow motion untuk dibagikan langsung ke media sosial.\n\nCocok untuk pesta dan acara besar. Tim kami membawa platform, pencahayaan, dan operator.',
+      'Booth berputar yang merekam tamu dari segala sisi, didampingi keeper sepanjang sesi. Hasilnya bisa slow-motion, static, atau reverse, dengan rekaman tanpa batas selama durasi paket.\n\nCocok untuk pernikahan, brand activation, dan acara yang ramai konten. Frame custom, lighting profesional, dan softfile sudah termasuk di semua paket.',
     packages: [
       {
-        code: 'starter',
-        label: 'Starter 1 Jam',
-        durationHours: 1,
-        price: 1_250_000,
+        code: 'classic',
+        label: 'Videobooth 360 Classic',
+        durationHours: 2,
+        price: 2_800_000,
       },
       {
-        code: 'standard',
-        label: 'Standard 2 Jam',
+        code: 'moderate',
+        label: 'Videobooth 360 Moderate',
+        durationHours: 3,
+        price: 3_500_000,
+      },
+      {
+        code: 'ultimate',
+        label: 'Videobooth 360 Ultimate',
+        durationHours: 4,
+        price: 4_000_000,
+        isTopTier: true,
+      },
+    ],
+    addons: [{ code: 'extra-hour', requiresTopTier: true }],
+  },
+  {
+    slug: 'ipadbooth-event',
+    name: 'iPadbooth Event',
+    tagline: 'Kamera yang menghampiri tamu, bukan sebaliknya',
+    description:
+      'iPad yang dibawa keeper berkeliling venue dan menghampiri tamu di setiap meja. Cetak paper frame tanpa batas, GIF, dan softfile selama durasi paket.\n\nCocok untuk gathering, resepsi, dan venue luas dengan tamu yang menyebar. Frame custom, lighting profesional, dan aksesoris sudah termasuk di semua paket.',
+    packages: [
+      {
+        code: 'classic',
+        label: 'iPadbooth Classic',
         durationHours: 2,
+        price: 1_800_000,
+      },
+      {
+        code: 'moderate',
+        label: 'iPadbooth Moderate',
+        durationHours: 3,
         price: 2_100_000,
       },
       {
-        code: 'party',
-        label: 'Party 3 Jam',
-        durationHours: 3,
-        price: 2_900_000,
-        isTopTier: true,
-      },
-    ],
-    addons: [{ code: 'extra-hour' }, { code: 'props-set' }],
-  },
-  {
-    slug: 'gif-booth',
-    name: 'GIF Booth',
-    tagline: 'Animasi GIF yang langsung bisa dibagikan',
-    description:
-      'Kamera yang merangkai beberapa jepretan menjadi GIF singkat. Tamu memindai kode QR untuk menyimpannya di ponsel.',
-    packages: [
-      { code: 'mini', label: 'Mini 2 Jam', durationHours: 2, price: 950_000 },
-      { code: 'fun', label: 'Fun 3 Jam', durationHours: 3, price: 1_350_000 },
-      {
-        code: 'max',
-        label: 'Max 4 Jam',
+        code: 'ultimate',
+        label: 'iPadbooth Ultimate',
         durationHours: 4,
-        price: 1_800_000,
+        price: 2_500_000,
         isTopTier: true,
       },
     ],
     addons: [
-      { code: 'extra-hour' },
-      { code: 'custom-frame' },
-      { code: 'props-set' },
+      { code: 'projector' },
+      { code: 'extra-hour', requiresTopTier: true },
+      { code: 'keychain' },
+      { code: 'magnet' },
     ],
   },
 ];

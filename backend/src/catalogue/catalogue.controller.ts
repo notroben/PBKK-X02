@@ -40,7 +40,7 @@ export class CatalogueController {
   @ApiOperation({
     summary: 'One service with its packages and the add-ons it offers',
   })
-  @ApiParam({ name: 'slug', example: 'photobooth-klasik' })
+  @ApiParam({ name: 'slug', example: 'photobooth-event' })
   @ApiOkResponse({ type: ServiceDetailDto })
   @ApiNotFoundResponse({
     description:

@@ -14,10 +14,10 @@ export class PackageDto {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
-  @ApiProperty({ example: 'basic' })
+  @ApiProperty({ example: 'classic' })
   code: string;
 
-  @ApiProperty({ example: 'Basic 2 Jam' })
+  @ApiProperty({ example: 'Photobooth Classic' })
   label: string;
 
   @ApiProperty({ example: 2 })
@@ -42,10 +42,10 @@ export class PackageDto {
 }
 
 export class ServiceRefDto {
-  @ApiProperty({ example: 'photobooth-klasik' })
+  @ApiProperty({ example: 'photobooth-event' })
   slug: string;
 
-  @ApiProperty({ example: 'Photobooth Klasik' })
+  @ApiProperty({ example: 'Photobooth Event' })
   name: string;
 }
 
@@ -105,10 +105,10 @@ export class ServiceSummaryDto {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
-  @ApiProperty({ example: 'photobooth-klasik' })
+  @ApiProperty({ example: 'photobooth-event' })
   slug: string;
 
-  @ApiProperty({ example: 'Photobooth Klasik' })
+  @ApiProperty({ example: 'Photobooth Event' })
   name: string;
 
   @ApiProperty({ example: 'Cetak foto instan dengan frame pilihanmu' })
@@ -144,10 +144,10 @@ export class ServiceDetailDto {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
-  @ApiProperty({ example: 'photobooth-klasik' })
+  @ApiProperty({ example: 'photobooth-event' })
   slug: string;
 
-  @ApiProperty({ example: 'Photobooth Klasik' })
+  @ApiProperty({ example: 'Photobooth Event' })
   name: string;
 
   @ApiProperty()

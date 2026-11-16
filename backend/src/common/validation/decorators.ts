@@ -64,7 +64,7 @@ export const MayBeOmitted = () =>
 
 /**
  * A name that is safe inside a URL: lower-case letters and digits, with single hyphens between
- * them (`photobooth-klasik`). Used for service slugs and for package and add-on codes, which
+ * them (`photobooth-event`). Used for service slugs and for package and add-on codes, which
  * appear in addresses and are what an order refers to.
  */
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

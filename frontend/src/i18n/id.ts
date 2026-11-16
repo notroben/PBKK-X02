@@ -399,7 +399,7 @@ export const id = {
       editTitle: (name: string) => `Ubah layanan: ${name}`,
       detailsTitle: 'Data layanan',
       slug: 'Slug (alamat halaman)',
-      slugHint: 'Dipakai di alamat halaman, misalnya /layanan/photobooth-klasik. Huruf kecil, angka, dan tanda hubung.',
+      slugHint: 'Dipakai di alamat halaman, misalnya /layanan/photobooth-event. Huruf kecil, angka, dan tanda hubung.',
       name: 'Nama layanan',
       tagline: 'Tagline',
       taglineHint: 'Satu baris singkat untuk kartu di katalog.',

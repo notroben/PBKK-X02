@@ -46,12 +46,12 @@ export class AddonSelectionDto {
  * can only ever come from the catalogue.
  */
 export class OrderSelectionDto {
-  @ApiProperty({ example: 'photobooth-klasik' })
+  @ApiProperty({ example: 'photobooth-event' })
   @IsSlug()
   @MaxLength(60)
   serviceSlug: string;
 
-  @ApiProperty({ example: 'basic' })
+  @ApiProperty({ example: 'classic' })
   @IsSlug()
   @MaxLength(40)
   packageCode: string;

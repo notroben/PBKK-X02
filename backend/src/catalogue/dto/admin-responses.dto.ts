@@ -16,10 +16,10 @@ export class AdminPackageDto {
   @ApiProperty({ format: 'uuid' })
   serviceId: string;
 
-  @ApiProperty({ example: 'basic' })
+  @ApiProperty({ example: 'classic' })
   code: string;
 
-  @ApiProperty({ example: 'Basic 2 Jam' })
+  @ApiProperty({ example: 'Photobooth Classic' })
   label: string;
 
   @ApiProperty()

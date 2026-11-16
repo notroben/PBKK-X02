@@ -120,7 +120,7 @@ export class OrderSummaryDto {
   city: string;
 
   @ApiProperty({
-    example: 'Basic 2 Jam',
+    example: 'Photobooth Classic',
     description: 'The package that was ordered.',
   })
   packageLabel: string;

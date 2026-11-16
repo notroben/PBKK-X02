@@ -23,8 +23,15 @@ run it). This file holds only what an agent needs to work safely and quickly, an
 - **Do not commit or push unless asked.** End a phase with a report and a one-line conventional-commit message
   (`feat: phase N ...`). If asked to commit, end the message with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 - The author must be able to explain every line (design R2): prefer plain, readable code over clever code, and comment *why*.
-- Do not reuse anything from PhotoJo (`D:\Projects\PhotoJo\...`): no code, data, prices, bank details, copy or `.env`.
-  Seed and test data is fictional. Never touch PhotoJo's Supabase project.
+- Do not reuse anything from PhotoJo (`D:\Projects\PhotoJo\...`): no code, client data, bank details, copy or `.env`.
+  Never touch PhotoJo's Supabase project. **One exception, by the author's own instruction (2026-11-16, design O22):** the demo
+  catalogue (`seed-catalogue.ts`) follows PhotoJo's *public* service page, https://www.photojo.id/service: service names, tiers,
+  durations, prices and add-on rules. Descriptions are written fresh, and the page's fourth service (Photobox, sold per day) is left
+  out because an order is one event date. Everything else in the seed and in tests is fictional.
+- **The seed never changes a row that exists.** After editing `seed-catalogue.ts`, the dev database still holds the old rows:
+  delete them by hand (packages first, then services, whose add-on rules cascade, then add-ons: the foreign keys are RESTRICT),
+  then run `pnpm seed`. Existing orders are not affected (they hold copies of what was bought), but they would still name the old
+  packages, so a demo database is cleaner without them.
 - Tests run only against `fotompel_test` (the `db-test` container, port 5434). `validateEnv` and `test/global-setup.ts`
   refuse any other name. Never point anything at the dev database to "see if it works".
 - Stop and ask only when a decision is the author's to make; otherwise pick the design doc's recommended default (D3).
@@ -135,7 +142,7 @@ writing a long line; the lint config includes Prettier.
 ## Demo data
 
 `pnpm seed` creates admin, operator and two customers (password in the README), the demo catalogue (three services, nine
-packages, four add-ons) and three cities (Surabaya runs two events a day, Sidoarjo and Malang one) with 25 Dec 2026 and 1 Jan 2027
+packages, four add-ons; it follows PhotoJo's public service page, see the rule above and design O22) and three cities (Surabaya runs two events a day, Sidoarjo and Malang one) with 25 Dec 2026 and 1 Jan 2027
 closed in each. It is idempotent, never overwrites what an admin edited (a closed day an admin opened stays open), and refuses
 `NODE_ENV=production`. It creates no orders: an order is placed through the wizard (or the API), which is part of what the demo shows. Later phases add their seeds to `src/database/seeds/run-seed.ts`.
 

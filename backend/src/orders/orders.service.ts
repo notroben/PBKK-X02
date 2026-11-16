@@ -435,7 +435,7 @@ export class OrdersService {
     return search.offset(offsetOf(query)).limit(query.limit).getManyAndCount();
   }
 
-  /** The package of each order, for the lists ("Basic 2 Jam"). One query for the whole page. */
+  /** The package of each order, for the lists ("Photobooth Classic"). One query for the whole page. */
   private async packageLabels(orders: Order[]): Promise<Map<string, string>> {
     if (orders.length === 0) return new Map();
     const lines = await this.items.find({

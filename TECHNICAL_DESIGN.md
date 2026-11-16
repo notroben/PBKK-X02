@@ -44,7 +44,10 @@ is carried, changed and dropped, and why.
 
 **What FotoMpel is not.** It is not PhotoJo, and it does not touch PhotoJo's systems. PhotoJo is a real
 business's live site: its prices, bank details, addresses, copy deck and `.env` files stay out of this repository
-and out of the presentation video (risk R14). All FotoMpel seed data is fictional.
+and out of the presentation video (risk R14). The seed accounts, cities and company details are fictional. The one deliberate
+exception is the demo **catalogue**: by the author's decision (2026-11-16, O22) it follows PhotoJo's *public* service page (service
+names, tiers, durations, prices and add-on rules, all of which any visitor can read), so the demo shows believable numbers. Its
+descriptions are written fresh.
 
 ---
 
@@ -68,7 +71,7 @@ requests, and keep every invoice a frozen, auditable record.
 | # | Decision | Outcome | Decided |
 |---|---|---|---|
 | **D1** | Project choice | **Custom project:** an event-service booking platform, based on the existing PhotoJo booking system (not the pre-defined E-commerce Dashboard) | 2026-10-27, author |
-| **D2** | Product name | **FotoMpel** (code prefix `FM`). A distinct product, not a re-skin of PhotoJo: no client data, fictional seed data (§0, R14) | 2026-10-27, author; recommended and accepted |
+| **D2** | Product name | **FotoMpel** (code prefix `FM`). A distinct product, not a re-skin of PhotoJo: no client data; seed accounts and company details are fictional, and the catalogue follows PhotoJo's public service page (§0, R14, O22) | 2026-10-27, author; recommended and accepted |
 | **D3** | Default rule | Every row in §13 carries a recommended default, **which applies unless the author changes it before its "needed by" phase** | 2026-10-27 |
 | **D4** | Deadline and submission format | **Mon 21 Dec 2026, 23:59:59**, through NZ LMS as **a single file of at most 10 MB**: source code plus `youtube.link`. The video itself is on YouTube, unlisted. **Internal target: submit Fri 18 Dec** (§11.2, R21) | 2026-10-27, from the LMS assignment page |
 | **D5** | Frontend framework | **React** (with Vite and TypeScript) | 2026-10-27, author |
@@ -1248,7 +1251,7 @@ share one with the payment choice, and the confirmation is the order page): ① 
 
 - **`/pesan`** (customers). Selecting never moves on; only *Lanjut* does, and it stays disabled until the step can be left. Everything chosen is kept in
   `sessionStorage` (`fm.booking`, R19), checked for its shape on load, and deleted once the order exists; a refresh keeps it. A link such as
-  `/pesan?layanan=photobooth-klasik&paket=premium` (the *Pesan paket ini* button on a service) preselects a package and then drops the parameters from the address.
+  `/pesan?layanan=photobooth-event&paket=ultimate` (the *Pesan paket ini* button on a service) preselects a package and then drops the parameters from the address.
   The name and WhatsApp number start from the account's.
 - **The price is always the server's.** Each change asks `POST /orders/quote`; the page adds nothing up. A second quote asks "as a deposit?" so the page knows the deposit
   amount and the balance date without working out the rule itself; a refusal `DP_NOT_ALLOWED` disables the deposit option and says why. The limits on a quantity
@@ -1317,7 +1320,7 @@ together (the experiment behind D16).
 words, the wildcard characters, SQL-looking input, every filter and sort, the edges of paging, bad query strings.
 `catalogue-admin.e2e-spec.ts` covers the admin: who may do what (and that a refused request changes nothing), every field's validation,
 `null` and unknown fields, conflicts, `IN_USE`, the add-on rules, and the database's own `CHECK`s and foreign keys with the API bypassed.
-`seeds.e2e-spec.ts` covers the demo catalogue (it can run again, and never overwrites an admin's edits).
+`seeds.e2e-spec.ts` covers the demo catalogue (it can run again, never overwrites an admin's edits, and prices every tier and add-on rule as PhotoJo's public page does).
 
 *Do the tests catch real bugs?* Fifteen deliberate breakages were tried, among them no row lock on the add-on rules, no transaction
 around them, an unescaped `%` in a search, an inactive service leaking into the results, a price bound off by one, an unguarded foreign-key
@@ -1587,7 +1590,7 @@ window to confirm it plays · ☐ `youtube.link` file containing the URL · ☐ 
 | **R11** | **Coverage discovered below 70 % at the end** | Medium | Requirement missed | Threshold enforced from Phase 0; tests are part of each phase's Definition of Done | Every phase |
 | **R12** | **Email failure or flakiness during the demo** | Medium | Embarrassing, not fatal | Outbox with retry; Mailpit locally; a pre-recorded fallback; test with a stub transport | Phase 6; pre-recording check |
 | **R13** | **Windows/native tooling problems** (argon2 prebuilds, Docker Desktop, line endings) | Medium | Lost days in Phase 0 | Verify the toolchain on day 1; fallback to `bcryptjs` and a locally installed Postgres; `.gitattributes` for LF. **Phase 0 result:** Docker, pnpm 12, Jest, the TypeORM CLI, Vite and headless Chrome all work on the author's Windows machine. The one surprise was NestJS 12 (D11). **Phase 1 result:** `argon2` runs from its bundled Windows prebuild (about 50 ms a hash, install script denied), so the bcrypt fallback was not needed; `@nestjs/jwt` needed the same ESM-avoiding version pin as Nest (D14) | Phase 0 |
-| **R14** | **PhotoJo client material or secrets leak** into the repository or video: bank account, address, copy, `.env`, real prices | Medium | Breach of a client's trust; a public YouTube video cannot be fully retracted | Fictional seed and company data; nothing copied from PhotoJo's repo; `.env` git-ignored; scrub the screen before recording; artwork is author-provided (D8), and PhotoJo's client-branded files stay out | Phase 8 review |
+| **R14** | **PhotoJo client material or secrets leak** into the repository or video: bank account, address, copy, `.env`, prices that are not public | Medium | Breach of a client's trust; a public YouTube video cannot be fully retracted | Fictional accounts and company data; the catalogue copies only what PhotoJo's public service page already shows (names, tiers, prices, add-on rules; the author's decision of 2026-11-16, O22) and its descriptions are written fresh; nothing copied from PhotoJo's repo; `.env` git-ignored; scrub the screen before recording; artwork is author-provided (D8), and PhotoJo's client-branded files stay out | Phase 8 review |
 | **R15** | **Frontend time sink**: the least-graded part eats the schedule | **Medium-high** | Less time for tests and the core | Off-the-shelf UI kit; no custom design system; every screen justified by a user story; backend-first within each phase | Phase budgets |
 | **R16** | **Scheduler misbehaves**: runs during tests, or twice | Low | Flaky tests, duplicate emails | Cron disabled under test; jobs are plain methods; advisory lock; `dedupe_key` | Phase 6 |
 | **R17** | **Complexity is judged lower than hoped** | Medium | Smaller bonus | The pre-approval pitch was skipped (D10), so there is no early signal and §1.5 is the only complexity argument: lean into the concurrency, state machine and RBAC depth rather than feature count, and make them visible in the video | Not caught early; accepted |
@@ -1645,7 +1648,7 @@ Each default stands unless you change it by the "needed by" phase (D3).
 | **O19** | Deployment | none (local Compose) · cloud | **Local only**; deployment is not a deliverable | – |
 | **O20** | Repo structure | two folders · pnpm workspace | **Two plain folders**, each with its own `package.json`; no monorepo tooling to explain | Phase 0 |
 | **O21** | Frontend styling | Tailwind CSS · a component library · plain CSS | **Tailwind** plus a small set of hand-made components, to keep dependencies explainable | Phase 0 |
-| **O22** | Seed data | fictional catalogue · PhotoJo's real prices | **Fictional** (R14): three services × three packages, four add-ons, three cities (capacity 2 / 1 / 1), one admin, one operator, two customers. ✅ **Accounts, the catalogue and the cities built** (`pnpm seed`) | Phase 0 |
+| **O22** | Seed data | fictional catalogue · PhotoJo's public prices | First **fictional** (R14); **changed by the author on 2026-11-16 to follow PhotoJo's public service page**: Photobooth Event, Videobooth 360 and iPadbooth Event, each in three tiers (Classic 2 h, Moderate 3 h, Ultimate 4 h; Rp 2.800.000 / 3.500.000 / 4.000.000 for the first two, Rp 1.800.000 / 2.100.000 / 2.500.000 for the iPadbooth), and four add-ons with the page's rules (projector Rp 700.000, one unit; extra hours, keychains and magnets Rp 500.000 an hour, at most the package's hours, and the extra hours only on Ultimate; the 360 booth offers only the extra hours). The page's fourth service, Photobox, is left out: it is sold per full day (1 or 3 days), and an order here is one event date. A package label carries its booth type (*Photobooth Classic*) because three services share the tier names and an invoice line shows only the label. Still fictional: three cities (capacity 2 / 1 / 1), one admin, one operator, two customers. ✅ **Built** (`pnpm seed`); `seeds.e2e-spec.ts` quotes every tier and each add-on rule through the API | Phase 0 |
 | **O23** | Tone of the Indonesian copy | informal *kamu* · formal *Anda* | **Informal, friendly *kamu***, in the spirit of PhotoJo's voice; fixed in the strings module and the email templates before Phase 4. ✅ **Done in Phase 4**: informal *kamu* in the UI and in the order email | Phase 4 |
 
 ---

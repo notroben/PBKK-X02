@@ -50,7 +50,7 @@ export class OrderItem {
   })
   kind: OrderItemKind;
 
-  /** The catalogue code it was bought under (`basic`, `extra-hour`). */
+  /** The catalogue code it was bought under (`classic`, `extra-hour`). */
   @Column({ type: 'varchar', length: 40 })
   refCode: string;
 

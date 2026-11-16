@@ -61,15 +61,18 @@ To try the API by hand, open Swagger UI, call `POST /auth/login`, copy the `acce
 
 ## What to look at
 
-`pnpm seed` also creates a fictional catalogue: three services (Photobooth Klasik, Video Booth 360°, GIF Booth) with three
-packages each, and four add-ons; and three cities (Surabaya, which can run two events a day, Sidoarjo and Malang, one each).
-Updating from an earlier phase? Run `pnpm migration:run` and `pnpm seed` again.
+`pnpm seed` also creates a demo catalogue that follows the public service page of the business this project is made for: three
+services (Photobooth Event, Videobooth 360, iPadbooth Event) with three tiers each (Classic 2 hours, Moderate 3, Ultimate 4), and
+four add-ons (projector, extra hours, keychain, magnet); and three cities (Surabaya, which can run two events a day, Sidoarjo and
+Malang, one each). Updating from an earlier phase? Run `pnpm migration:run` and `pnpm seed` again. The seed never changes rows that
+already exist, so a database that still holds the first demo catalogue (Photobooth Klasik, Video Booth 360°, GIF Booth) keeps it
+until those rows are deleted by hand.
 
 | Screen | Address | Who |
 |---|---|---|
 | Home, with the services | http://localhost:5173/ | anyone |
 | Catalogue: search, filter by service, duration and price, sort, pages | http://localhost:5173/katalog | anyone |
-| One service: its packages and the add-ons it offers | http://localhost:5173/layanan/photobooth-klasik | anyone |
+| One service: its packages and the add-ons it offers | http://localhost:5173/layanan/photobooth-event | anyone |
 | Calendar: pick a city and step through the months to see which dates are free | http://localhost:5173/ketersediaan | anyone |
 | Catalogue admin: services, packages, add-ons and which service offers which | http://localhost:5173/admin/katalog | admin only |
 | Register and log in | http://localhost:5173/daftar · /masuk | anyone |

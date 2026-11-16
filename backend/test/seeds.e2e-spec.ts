@@ -18,7 +18,7 @@ import {
   seedUsers,
 } from '../src/database/seeds/seed-users';
 import { UserRole } from '../src/users/user.entity';
-import { API, logIn } from './helpers/auth';
+import { accessTokenFor, API, bearer, logIn } from './helpers/auth';
 import { resetDatabase } from './helpers/database';
 import { createUser } from './helpers/factories';
 import type { FakeClock } from './helpers/fake-clock';
@@ -129,22 +129,22 @@ describe('Seeds (e2e)', () => {
 
       const services = await publicGet('/services').expect(200);
       expect(services.body.data.map((s: { slug: string }) => s.slug)).toEqual([
-        'photobooth-klasik',
-        'video-booth-360',
-        'gif-booth',
+        'photobooth-event',
+        'videobooth-360',
+        'ipadbooth-event',
       ]);
       for (const service of services.body.data) {
         expect(service.packageCount).toBe(3);
         expect(service.startingPrice).toBeGreaterThan(0);
       }
 
-      const detail = await publicGet('/services/photobooth-klasik').expect(200);
+      const detail = await publicGet('/services/photobooth-event').expect(200);
       expect(
         detail.body.packages.filter((p: { isTopTier: boolean }) => p.isTopTier),
       ).toHaveLength(1);
       expect(detail.body.addons).toContainEqual(
         expect.objectContaining({
-          code: 'backdrop-premium',
+          code: 'extra-hour',
           requiresTopTier: true,
         }),
       );
@@ -165,50 +165,153 @@ describe('Seeds (e2e)', () => {
       expect(n).toBe(9);
     });
 
+    // Package codes repeat across services ("classic" is in all three), so a package is named
+    // through its service.
+    const OF_IPAD = `service_id = (SELECT id FROM services WHERE slug = 'ipadbooth-event')`;
+
     it('never overwrites what an admin has changed', async () => {
       await seedCatalogue(dataSource);
       await dataSource.query(
-        `UPDATE services SET name = 'Renamed', is_active = false WHERE slug = 'gif-booth'`,
+        `UPDATE services SET name = 'Renamed', is_active = false WHERE slug = 'ipadbooth-event'`,
       );
       await dataSource.query(
-        `UPDATE packages SET price = 1 WHERE code = 'mini'`,
+        `UPDATE packages SET price = 1 WHERE code = 'classic' AND ${OF_IPAD}`,
       );
       await dataSource.query(
-        `UPDATE addons SET price = 2 WHERE code = 'props-set'`,
+        `UPDATE addons SET price = 2 WHERE code = 'magnet'`,
       );
-      await dataSource.query(`DELETE FROM packages WHERE code = 'fun'`);
+      await dataSource.query(
+        `DELETE FROM packages WHERE code = 'moderate' AND ${OF_IPAD}`,
+      );
 
       await seedCatalogue(dataSource);
 
       const [service] = await dataSource.query(
-        `SELECT name, is_active FROM services WHERE slug = 'gif-booth'`,
+        `SELECT name, is_active FROM services WHERE slug = 'ipadbooth-event'`,
       );
       expect(service).toEqual({ name: 'Renamed', is_active: false });
       const [pkg] = await dataSource.query(
-        `SELECT price::int AS price FROM packages WHERE code = 'mini'`,
+        `SELECT price::int AS price FROM packages WHERE code = 'classic' AND ${OF_IPAD}`,
       );
       expect(pkg.price).toBe(1);
       const [addon] = await dataSource.query(
-        `SELECT price::int AS price FROM addons WHERE code = 'props-set'`,
+        `SELECT price::int AS price FROM addons WHERE code = 'magnet'`,
       );
       expect(addon.price).toBe(2);
       // A package the admin deleted stays deleted: a service that exists is left as it is.
       const gone = await dataSource.query(
-        `SELECT 1 FROM packages WHERE code = 'fun'`,
+        `SELECT 1 FROM packages WHERE code = 'moderate' AND ${OF_IPAD}`,
       );
       expect(gone).toEqual([]);
     });
 
     it('brings back a service that was deleted, and only that one', async () => {
       await seedCatalogue(dataSource);
+      await dataSource.query(`DELETE FROM packages WHERE ${OF_IPAD}`);
       await dataSource.query(
-        `DELETE FROM packages WHERE service_id = (SELECT id FROM services WHERE slug = 'gif-booth')`,
+        `DELETE FROM services WHERE slug = 'ipadbooth-event'`,
       );
-      await dataSource.query(`DELETE FROM services WHERE slug = 'gif-booth'`);
 
       const result = await seedCatalogue(dataSource);
 
-      expect(result).toEqual({ services: 1, packages: 3, addons: 0, rules: 3 });
+      // The iPadbooth service offers all four add-ons, so it brings four rules back.
+      expect(result).toEqual({ services: 1, packages: 3, addons: 0, rules: 4 });
+    });
+
+    describe('is priced as the public service page prices it', () => {
+      let customer: Awaited<ReturnType<typeof createUser>>['user'];
+
+      const quote = (
+        serviceSlug: string,
+        packageCode: string,
+        addons: { code: string; qty: number }[] = [],
+      ) =>
+        request(app.getHttpServer())
+          .post(`${API}/orders/quote`)
+          .set('Authorization', bearer(accessTokenFor(app, customer)))
+          .send({ serviceSlug, packageCode, addons });
+
+      beforeEach(async () => {
+        await seedCatalogue(dataSource);
+        ({ user: customer } = await createUser(dataSource));
+      });
+
+      it.each([
+        ['photobooth-event', 'classic', 2_800_000],
+        ['photobooth-event', 'moderate', 3_500_000],
+        ['photobooth-event', 'ultimate', 4_000_000],
+        ['videobooth-360', 'classic', 2_800_000],
+        ['videobooth-360', 'moderate', 3_500_000],
+        ['videobooth-360', 'ultimate', 4_000_000],
+        ['ipadbooth-event', 'classic', 1_800_000],
+        ['ipadbooth-event', 'moderate', 2_100_000],
+        ['ipadbooth-event', 'ultimate', 2_500_000],
+      ])('%s, %s: Rp %i', async (service, tier, price) => {
+        const response = await quote(service, tier).expect(200);
+
+        expect(response.body.total).toBe(price);
+      });
+
+      it('adds every add-on at its own price, to the most the top tier allows', async () => {
+        // 4.000.000 + projector 700.000 + (4 extra hours + 4 keychains + 4 magnets) x 500.000
+        const response = await quote('photobooth-event', 'ultimate', [
+          { code: 'projector', qty: 1 },
+          { code: 'extra-hour', qty: 4 },
+          { code: 'keychain', qty: 4 },
+          { code: 'magnet', qty: 4 },
+        ]).expect(200);
+
+        expect(response.body.total).toBe(10_700_000);
+      });
+
+      it.each([
+        [
+          'extra hours on a package that is not the top tier',
+          'photobooth-event',
+          'moderate',
+          [{ code: 'extra-hour', qty: 1 }],
+          'ADDON_NEEDS_TOP_TIER',
+        ],
+        [
+          'more extra hours than the package has hours',
+          'photobooth-event',
+          'ultimate',
+          [{ code: 'extra-hour', qty: 5 }],
+          'ADDON_QTY_EXCEEDED',
+        ],
+        [
+          'more keychains than the package has hours',
+          'ipadbooth-event',
+          'classic',
+          [{ code: 'keychain', qty: 3 }],
+          'ADDON_QTY_EXCEEDED',
+        ],
+        [
+          'two projectors',
+          'photobooth-event',
+          'classic',
+          [{ code: 'projector', qty: 2 }],
+          'ADDON_QTY_EXCEEDED',
+        ],
+        [
+          'a projector on the 360 booth',
+          'videobooth-360',
+          'classic',
+          [{ code: 'projector', qty: 1 }],
+          'ADDON_NOT_ALLOWED',
+        ],
+        [
+          'a magnet on the 360 booth',
+          'videobooth-360',
+          'classic',
+          [{ code: 'magnet', qty: 1 }],
+          'ADDON_NOT_ALLOWED',
+        ],
+      ])('refuses %s', async (_name, service, tier, addons, code) => {
+        const response = await quote(service, tier, addons).expect(422);
+
+        expect(response.body.code).toBe(code);
+      });
     });
   });
 

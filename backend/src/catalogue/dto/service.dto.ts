@@ -17,10 +17,10 @@ import {
  * `forbidNonWhitelisted`, a request that sends one is rejected.
  */
 export class CreateServiceDto {
-  @SlugField(60, 'photobooth-klasik')
+  @SlugField(60, 'photobooth-event')
   slug: string;
 
-  @LabelField('Photobooth Klasik')
+  @LabelField('Photobooth Event')
   name: string;
 
   @MayBeOmitted()
@@ -49,11 +49,11 @@ export class CreateServiceDto {
 /** Every field optional: PATCH changes only what it sends. */
 export class UpdateServiceDto {
   @MayBeOmitted()
-  @SlugField(60, 'photobooth-klasik')
+  @SlugField(60, 'photobooth-event')
   slug?: string;
 
   @MayBeOmitted()
-  @LabelField('Photobooth Klasik')
+  @LabelField('Photobooth Event')
   name?: string;
 
   @MayBeOmitted()

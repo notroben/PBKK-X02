@@ -21,10 +21,10 @@ export class CreatePackageDto {
   @IsUUID()
   serviceId: string;
 
-  @SlugField(40, 'basic')
+  @SlugField(40, 'classic')
   code: string;
 
-  @LabelField('Basic 2 Jam')
+  @LabelField('Photobooth Classic')
   label: string;
 
   @ApiProperty(DURATION)
@@ -54,11 +54,11 @@ export class CreatePackageDto {
 /** A package never moves to another service, so there is no `serviceId` here: sending one is a 400. */
 export class UpdatePackageDto {
   @MayBeOmitted()
-  @SlugField(40, 'basic')
+  @SlugField(40, 'classic')
   code?: string;
 
   @MayBeOmitted()
-  @LabelField('Basic 2 Jam')
+  @LabelField('Photobooth Classic')
   label?: string;
 
   @MayBeOmitted()

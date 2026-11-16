@@ -35,7 +35,7 @@ export class PackageSearchDto extends PaginationQueryDto {
   q?: string;
 
   @ApiPropertyOptional({
-    example: 'photobooth-klasik',
+    example: 'photobooth-event',
     description: 'Only packages of the service with this slug.',
   })
   @IsOptional()
