@@ -1,5 +1,6 @@
 import { toQuery } from '../lib/query.ts'
 import { request } from './http.ts'
+import type { Payment, PaymentMethod } from './payments.ts'
 import type { Paginated } from './types.ts'
 
 /** Quotes, orders and invoices (TECHNICAL_DESIGN.md §7.2). Every call here needs an account. */
@@ -88,9 +89,13 @@ export interface StaffOrderSummary extends OrderSummary {
 
 export interface InvoiceSummary {
   id: string
+  /** 1 is the opening bill; 2, 3 … record a payment each. */
   seq: number
   number: string
   issuedAt: string
+  paymentId: string | null
+  /** True when this invoice is marked LUNAS: its payment cleared the balance. */
+  paidInFull: boolean
 }
 
 export interface OrderDetail {
@@ -121,6 +126,8 @@ export interface OrderDetail {
   cancelledAt: string | null
   cancelReason: string | null
   invoices: InvoiceSummary[]
+  /** Every payment, oldest first: proofs waiting for staff, accepted ones and rejected ones. */
+  payments: Payment[]
 }
 
 /** Everything an invoice says, frozen when it was issued. */
@@ -139,6 +146,16 @@ export interface InvoiceSnapshot {
     amountDueNow: number
     balanceDueBy: string | null
     expiresAt: string
+  }
+  /** Only on the invoice of a payment (`/02` onwards). */
+  settlement?: {
+    payment: { amount: number; method: PaymentMethod; paidOn: string }
+    /** Every settled payment up to and including this one, oldest first. */
+    payments: { amount: number; method: PaymentMethod; paidOn: string }[]
+    totalPaid: number
+    balance: number
+    /** The LUNAS mark. */
+    paidInFull: boolean
   }
 }
 

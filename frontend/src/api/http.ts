@@ -20,6 +20,7 @@ export class ApiError extends Error {
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  /** JSON for anything but a `FormData`, which is sent as a multipart form (a file upload). */
   body?: unknown
   /** False for calls made before signing in, where a 401 means "wrong password", not "token expired". */
   auth?: boolean
@@ -32,7 +33,9 @@ async function send(
   { method = 'GET', body, auth = true, signal }: RequestOptions,
 ): Promise<Response> {
   const headers: Record<string, string> = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  // A form carries its own Content-Type, with the boundary between its parts: setting one by hand would break it.
+  const isForm = body instanceof FormData
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   const token = getAccessToken()
   if (auth && token) headers.Authorization = `Bearer ${token}`
 
@@ -40,7 +43,7 @@ async function send(
     return await fetch(`${API_URL}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       // Lets the browser send and store the refresh cookie on these cross-origin calls.
       credentials: 'include',
       signal,
@@ -75,13 +78,27 @@ async function toApiError(response: Response): Promise<ApiError> {
  * Calls the API as the signed-in user. When the access token has expired (a 401) it quietly
  * swaps the refresh cookie for a new one and repeats the call once, so the person never sees it.
  */
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function call(path: string, options: RequestOptions): Promise<Response> {
   let response = await send(path, options)
   if (response.status === 401 && options.auth !== false && (await refreshSession())) {
     response = await send(path, options)
   }
   if (!response.ok) throw await toApiError(response)
+  return response
+}
+
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await call(path, options)
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T)
+}
+
+/**
+ * Fetches a file the API only gives to someone who is signed in (a payment proof). A plain
+ * `<img src>` or link cannot send the access token, which lives in memory and not in a cookie, so the
+ * file is fetched here with the token and shown from the bytes it returns.
+ */
+export async function requestFile(path: string, signal?: AbortSignal): Promise<Blob> {
+  return (await call(path, { signal })).blob()
 }
 
 async function attemptRefresh(): Promise<boolean> {

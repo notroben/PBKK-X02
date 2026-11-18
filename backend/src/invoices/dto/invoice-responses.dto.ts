@@ -16,12 +16,29 @@ export class InvoiceSummaryDto {
   @ApiProperty({ format: 'date-time' })
   issuedAt: string;
 
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description:
+      'The payment this invoice records. `null` for the opening bill.',
+  })
+  paymentId: string | null;
+
+  @ApiProperty({
+    description:
+      'True when this invoice is marked LUNAS: its payment cleared the balance.',
+  })
+  paidInFull: boolean;
+
   static from(invoice: Invoice): InvoiceSummaryDto {
     const dto = new InvoiceSummaryDto();
     dto.id = invoice.id;
     dto.seq = invoice.seq;
     dto.number = invoice.number;
     dto.issuedAt = invoice.issuedAt.toISOString();
+    dto.paymentId = invoice.paymentId;
+    dto.paidInFull = invoice.snapshot.settlement?.paidInFull ?? false;
     return dto;
   }
 }

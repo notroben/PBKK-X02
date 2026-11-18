@@ -1,0 +1,48 @@
+{{#> layout}}
+<p style="margin:0 0 12px;">Halo {{invoice.customer.name}},</p>
+<p style="margin:0 0 12px;">
+  Pembayaranmu sebesar <strong>{{rupiah invoice.settlement.payment.amount}}</strong> untuk pesanan
+  <strong>{{invoice.orderCode}}</strong> sudah kami verifikasi. Terima kasih!
+</p>
+
+{{#if dateLocked}}
+<p style="margin:0 0 12px;padding:10px 12px;background:#dcfce7;border-radius:6px;">
+  <strong>Tanggal acaramu sudah terkunci.</strong> {{date invoice.event.date}} di {{invoice.event.city}} sekarang dipegang untukmu.
+</p>
+{{else}}
+<p style="margin:0 0 12px;padding:10px 12px;background:#fef3c7;border-radius:6px;">
+  <strong>Tanggal acaramu belum terkunci.</strong> Tanggal baru terkunci setelah pembayaranmu mencapai DP
+  {{rupiah invoice.payment.dpRequired}}.
+</p>
+{{/if}}
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;">
+  <tr>
+    <td style="padding:4px 0;">Total pesanan</td>
+    <td style="padding:4px 0;text-align:right;">{{rupiah invoice.total}}</td>
+  </tr>
+  <tr>
+    <td style="padding:4px 0;">Sudah kamu bayar</td>
+    <td style="padding:4px 0;text-align:right;">{{rupiah invoice.settlement.totalPaid}}</td>
+  </tr>
+  <tr>
+    <td style="padding:8px 0 0;border-top:1px solid #e7e5e4;font-weight:bold;">Sisa</td>
+    <td style="padding:8px 0 0;border-top:1px solid #e7e5e4;text-align:right;font-weight:bold;">{{rupiah invoice.settlement.balance}}</td>
+  </tr>
+</table>
+
+{{#if invoice.settlement.paidInFull}}
+<p style="margin:16px 0 0;"><strong>Pesananmu sudah LUNAS.</strong> Sampai jumpa di hari acara!</p>
+{{else}}
+{{#if invoice.payment.balanceDueBy}}
+<p style="margin:16px 0 0;">Sisa pembayaran paling lambat <strong>{{date invoice.payment.balanceDueBy}}</strong>.</p>
+{{/if}}
+{{/if}}
+
+<p style="margin:20px 0;">
+  <a href="{{orderUrl}}" style="display:inline-block;padding:10px 18px;background:#333740;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;">
+    Lihat pesanan dan faktur
+  </a>
+</p>
+<p style="margin:0;font-size:13px;color:#57534e;">Nomor faktur: {{invoice.number}}</p>
+{{/layout}}

@@ -18,6 +18,7 @@ import { InvoicesModule } from './invoices/invoices.module';
 import { LocationsModule } from './locations/locations.module';
 import { MailModule } from './mail/mail.module';
 import { OrdersModule } from './orders/orders.module';
+import { PaymentsModule } from './payments/payments.module';
 import { TasksModule } from './tasks/tasks.module';
 import { UsersModule } from './users/users.module';
 
@@ -64,6 +65,7 @@ type Config = ConfigService<EnvironmentVariables, true>;
     MailModule,
     InvoicesModule,
     OrdersModule,
+    PaymentsModule,
     TasksModule,
     HealthModule,
   ],

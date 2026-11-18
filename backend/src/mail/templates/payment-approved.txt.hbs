@@ -1,0 +1,25 @@
+Halo {{invoice.customer.name}},
+
+Pembayaranmu sebesar {{rupiah invoice.settlement.payment.amount}} untuk pesanan {{invoice.orderCode}} sudah kami verifikasi. Terima kasih!
+
+{{#if dateLocked}}
+TANGGAL ACARAMU SUDAH TERKUNCI: {{date invoice.event.date}} di {{invoice.event.city}} sekarang dipegang untukmu.
+{{else}}
+Tanggal acaramu belum terkunci. Tanggal baru terkunci setelah pembayaranmu mencapai DP {{rupiah invoice.payment.dpRequired}}.
+{{/if}}
+
+Total pesanan: {{rupiah invoice.total}}
+Sudah kamu bayar: {{rupiah invoice.settlement.totalPaid}}
+Sisa: {{rupiah invoice.settlement.balance}}
+{{#if invoice.settlement.paidInFull}}
+
+PESANANMU SUDAH LUNAS. Sampai jumpa di hari acara!
+{{else}}
+{{#if invoice.payment.balanceDueBy}}
+
+Sisa pembayaran paling lambat {{date invoice.payment.balanceDueBy}}.
+{{/if}}
+{{/if}}
+
+Lihat pesanan dan faktur: {{orderUrl}}
+Nomor faktur: {{invoice.number}}

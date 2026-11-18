@@ -8,6 +8,12 @@ import { accessTokenFor, API, bearer } from './helpers/auth';
 import { resetDatabase } from './helpers/database';
 import { createOrder, createUser } from './helpers/factories';
 import type { FakeClock } from './helpers/fake-clock';
+import {
+  approvePayment,
+  rejectPayment,
+  resetStorage,
+  uploadProof,
+} from './helpers/payments';
 import { createShop, NOON_3_NOV, orderBody, type Shop } from './helpers/shop';
 import { createTestApp } from './helpers/test-app';
 
@@ -62,6 +68,7 @@ describe('Cancelling an order (e2e)', () => {
     resetThrottle();
     clock.set(NOON_3_NOV);
     await resetDatabase(dataSource);
+    await resetStorage();
     shop = await createShop(dataSource);
   });
 
@@ -320,6 +327,107 @@ describe('Cancelling an order (e2e)', () => {
       expect(response.body.code).toBe('ORDER_NOT_CANCELLABLE');
       await expect(statusOf(order.id)).resolves.toMatchObject({
         status: 'partially_paid',
+        cancelled_at: null,
+      });
+    });
+  });
+
+  describe('while a payment proof is waiting for staff', () => {
+    it('is refused: money may be on its way (409 ORDER_NOT_CANCELLABLE), and the proof stays pending', async () => {
+      const { user } = await createUser(dataSource);
+      const order = await placeOrder(user);
+      const proof = await uploadProof(app, user, order.id).expect(201);
+
+      const response = await cancel(user, order.id).expect(409);
+
+      expect(response.body.code).toBe('ORDER_NOT_CANCELLABLE');
+      await expect(statusOf(order.id)).resolves.toMatchObject({
+        status: 'awaiting_payment',
+        cancelled_at: null,
+      });
+      const [payment] = await dataSource.query<{ status: string }[]>(
+        `SELECT status FROM payments WHERE id = $1`,
+        [proof.body.id],
+      );
+      expect(payment.status).toBe('pending');
+    });
+
+    it('is allowed again once the proof was rejected: nothing was received', async () => {
+      const { user } = await createUser(dataSource);
+      const { user: staff } = await createUser(dataSource, {
+        role: UserRole.Operator,
+      });
+      const order = await placeOrder(user);
+      const proof = await uploadProof(app, user, order.id).expect(201);
+      await rejectPayment(app, staff, proof.body.id).expect(200);
+
+      await cancel(user, order.id, { reason: 'Batal' }).expect(200);
+
+      await expect(statusOf(order.id)).resolves.toMatchObject({
+        status: 'cancelled',
+      });
+    });
+
+    it('is refused once the proof was approved: the order has money on it', async () => {
+      const { user } = await createUser(dataSource);
+      const { user: staff } = await createUser(dataSource, {
+        role: UserRole.Operator,
+      });
+      const order = await placeOrder(user);
+      const proof = await uploadProof(app, user, order.id).expect(201);
+      await approvePayment(app, staff, proof.body.id).expect(200);
+
+      const response = await cancel(user, order.id).expect(409);
+
+      expect(response.body.code).toBe('ORDER_NOT_CANCELLABLE');
+    });
+
+    it('a cancelled order cannot be paid afterwards', async () => {
+      const { user } = await createUser(dataSource);
+      const order = await placeOrder(user);
+      await cancel(user, order.id).expect(200);
+
+      const response = await uploadProof(app, user, order.id).expect(409);
+
+      expect(response.body.code).toBe('ORDER_NOT_PAYABLE');
+    });
+
+    it('a proof that is being filed at that moment wins: the cancel waits for the order row, then sees the pending proof', async () => {
+      const { user } = await createUser(dataSource);
+      const order = await placeOrder(user);
+
+      // A second connection plays "a proof being uploaded": it holds the order's row and has just
+      // written the pending payment, but has not committed.
+      const other = dataSource.createQueryRunner();
+      await other.connect();
+      await other.startTransaction();
+      await other.query(`SELECT id FROM orders WHERE id = $1 FOR UPDATE`, [
+        order.id,
+      ]);
+      await other.query(
+        `INSERT INTO payments (order_id, amount, status, paid_on, submitted_by)
+         VALUES ($1, 500000, 'pending', '2026-11-03', $2)`,
+        [order.id, user.id],
+      );
+
+      let answered = false;
+      const pending = cancel(user, order.id).then((response) => {
+        answered = true;
+        return response;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(answered).toBe(false);
+
+      await other.commitTransaction();
+      await other.release();
+
+      // The cancel now sees the pending proof and refuses. Without the lock it would have read the
+      // order before the proof existed and cancelled it, leaving a proof for a cancelled order.
+      const response = await pending;
+      expect(response.status).toBe(409);
+      expect(response.body.code).toBe('ORDER_NOT_CANCELLABLE');
+      await expect(statusOf(order.id)).resolves.toMatchObject({
+        status: 'awaiting_payment',
         cancelled_at: null,
       });
     });

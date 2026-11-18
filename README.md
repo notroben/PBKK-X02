@@ -78,19 +78,30 @@ until those rows are deleted by hand.
 | Register and log in | http://localhost:5173/daftar · /masuk | anyone |
 | **Booking wizard**: package and add-ons, city and date, payment and contact, review. The price shown is always the server's | http://localhost:5173/pesan | a customer |
 | My orders: filter by status and event date, find by part of the code, pages | http://localhost:5173/pesanan | a customer |
-| One order (with a "how to pay" box right after placing it, and a cancel button while nothing is paid) and its invoice, ready to print or save as PDF | http://localhost:5173/pesanan/… · /faktur/… | the customer whose it is, and staff |
+| One order: a "how to pay" box right after placing it, **the payments with an upload form for the proof**, a cancel button while nothing is paid, and its invoices (one for each payment, the last marked LUNAS), ready to print or save as PDF | http://localhost:5173/pesanan/… · /faktur/… | the customer whose it is, and staff |
 | Every order: search by code, name or WhatsApp number; filter by status, city, event dates and "not yet paid"; sort; pages | http://localhost:5173/staf | operator or admin |
+| **Verification queue**: the proofs customers uploaded, to view, approve or reject (with a reason). Approving one that reaches the deposit locks the date | http://localhost:5173/staf/pembayaran | operator or admin |
 
 Try it: log in as `budi@example.com`, open a service and press **Pesan paket ini**, go through the four steps, and place the
 order. You get an order code, an invoice (`FM/2026/0001/01`) and, within 30 seconds, the "order created" email in Mailpit
 (http://localhost:8025): the API only writes the email to an outbox, and a worker sends it. Then log in as
 `operator@fotompel.test` and find the order in `/staf`.
 
+**Paying and locking a date.** As Budi, open the order and, under *Riwayat pembayaran*, upload any photo or PDF as the proof of a
+transfer of Rp 500.000 (the deposit). Staff are emailed (Mailpit again). Log in as the operator, open **Verifikasi bayar**, look at the
+proof and press **Setujui**. The payment counts, the order becomes *Dibayar sebagian*, an invoice `FM/2026/0001/02` appears, Budi gets a
+"payment approved" email, and the date is **locked**: in the calendar it is now *penuh* (or *sebagian*, in Surabaya, which runs two
+events a day). Try the race yourself: place two orders for the same day as two customers, upload a proof for each, and approve both: the
+second approval is refused (`DATE_TAKEN`) and nothing about that order changes. Pay the rest and the last invoice is marked **LUNAS**.
+
 In the calendar, 25 December and 1 January are full (the seed closes them). Tomorrow is the first date that can be booked
 (`MIN_LEAD_DAYS` in `backend/.env.example`). **Placing an order does not take a date**: a day only turns *sebagian* (partly
-taken) or *penuh* once a verified payment takes one of its places, which needs the payment flow of Phase 5. The booking and
-mail settings (`DP_MINIMUM`, `BALANCE_DUE_DAYS`, `ORDER_VALID_HOURS`, `COMPANY_*`, `SMTP_*`, `APP_URL`) all have defaults, so an
-existing `.env` keeps working; they are listed in `backend/.env.example`. The company and bank details on invoices are fictional.
+taken) or *penuh* once a verified payment takes one of its places. The booking, payment and
+mail settings (`DP_MINIMUM`, `BALANCE_DUE_DAYS`, `ORDER_VALID_HOURS`, `MAX_PENDING_PROOFS_PER_ORDER`, `STORAGE_DIR`, `COMPANY_*`,
+`SMTP_*`, `APP_URL`) all have defaults, so an existing `.env` keeps working; they are listed in `backend/.env.example`. The company and
+bank details on invoices are fictional. Uploaded proofs are kept in `backend/storage/private/` (git-ignored, and never served as static
+files): a proof leaves the server only through `GET /payments/:id/proof`, for the order's owner and for staff. Updating from an earlier
+phase? Run `pnpm migration:run` first: Phase 5 adds the `payments` and `files` tables.
 
 ## Test it
 
@@ -104,8 +115,9 @@ Run these in `backend/`:
 | `pnpm lint` · `pnpm typecheck` | ESLint, and `tsc` over source and tests. |
 
 The end-to-end tests never read `backend/.env`, and refuse to run against any database whose name
-does not end in `_test`. `backend/test/spikes/` holds a throw-away experiment from Phase 0 (see
-TECHNICAL_DESIGN.md §5.4); it is deleted once Phase 5 has the real concurrency test.
+does not end in `_test`, and they write uploaded proofs to a folder under the system's temp directory, never to `backend/storage`.
+`test/concurrency.e2e-spec.ts` is the test that matters most: two orders for the last place of a day, approved at the same instant,
+must give exactly one of them the day (TECHNICAL_DESIGN.md §5.4).
 
 ## Database migrations
 

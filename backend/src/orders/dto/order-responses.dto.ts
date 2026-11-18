@@ -2,6 +2,8 @@ import { ApiProperty } from '@nestjs/swagger';
 import { InvoiceSummaryDto } from '../../invoices/dto/invoice-responses.dto';
 import type { Invoice } from '../../invoices/invoice.entity';
 import type { Location } from '../../locations/location.entity';
+import { PaymentDto } from '../../payments/dto/payment-responses.dto';
+import type { Payment } from '../../payments/payment.entity';
 import {
   PAYMENT_CHOICES,
   type PaymentChoice,
@@ -312,9 +314,17 @@ export class OrderDetailDto {
   @ApiProperty({ type: [InvoiceSummaryDto] })
   invoices: InvoiceSummaryDto[];
 
+  @ApiProperty({
+    type: [PaymentDto],
+    description:
+      'Every payment of the order, oldest first: proofs waiting for staff, accepted payments and rejected ones.',
+  })
+  payments: PaymentDto[];
+
   static from(
     order: Order & { location: Location; items: OrderItem[]; user: User },
     invoices: Invoice[],
+    payments: Payment[],
   ): OrderDetailDto {
     const dto = new OrderDetailDto();
     dto.id = order.id;
@@ -354,6 +364,7 @@ export class OrderDetailDto {
     dto.cancelledAt = order.cancelledAt?.toISOString() ?? null;
     dto.cancelReason = order.cancelReason;
     dto.invoices = invoices.map((invoice) => InvoiceSummaryDto.from(invoice));
+    dto.payments = payments.map((payment) => PaymentDto.from(payment));
     return dto;
   }
 }

@@ -13,6 +13,7 @@ import {
   IsWhatsapp,
   NormaliseEmail,
   NormaliseWhatsapp,
+  WholeNumberFromText,
 } from './decorators';
 
 class Sample {
@@ -47,6 +48,9 @@ class Sample {
 
   @IsTimeText()
   time: string;
+
+  @WholeNumberFromText()
+  amount: unknown;
 }
 
 function build(input: Record<string, unknown>): Sample {
@@ -97,6 +101,44 @@ describe('transforms', () => {
 
     it('leaves a value that is not a string for @IsString to reject', () => {
       expect(build({ notes: 5 }).notes).toBe(5);
+    });
+  });
+
+  describe('a whole number that arrived as text (a form field)', () => {
+    const amount = (value: unknown) => build({ amount: value }).amount;
+
+    it.each([
+      ['500000', 500_000],
+      ['  500000  ', 500_000], // a stray space around it is fine
+      ['0', 0], // zero is a number; a minimum is the validator's business
+      ['007', 7],
+    ])('turns %p into the number %p', (text, number) => {
+      expect(amount(text)).toBe(number);
+    });
+
+    it.each([
+      '', // Number("") is 0, which would pass as an amount of zero
+      ' ',
+      '1e3', // scientific notation
+      '0x10', // hexadecimal
+      '1.5',
+      '-5',
+      '+5',
+      '5 000',
+      '5,000',
+      'lima',
+      '1234567890123456', // more than 15 digits is not a rupiah amount
+    ])('leaves %p as text, so that @IsInt refuses it', (text) => {
+      expect(amount(text)).toBe(text);
+    });
+
+    it('lets a real number (from a JSON body) through', () => {
+      expect(amount(500_000)).toBe(500_000);
+    });
+
+    it('leaves null and a missing value alone', () => {
+      expect(amount(null)).toBeNull();
+      expect(amount(undefined)).toBeUndefined();
     });
   });
 

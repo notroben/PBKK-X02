@@ -7,6 +7,7 @@ import { Alert } from '../components/Alert.tsx'
 import { Button } from '../components/Button.tsx'
 import { LoadError } from '../components/LoadError.tsx'
 import { OrderStatusBadge } from '../components/OrderStatusBadge.tsx'
+import { PaymentsSection } from '../components/PaymentsSection.tsx'
 import { TextLink } from '../components/TextLink.tsx'
 import { messageForError } from '../i18n/errors.ts'
 import { id } from '../i18n/id.ts'
@@ -63,7 +64,7 @@ function PlacedNotice({ order }: { order: OrderDetail }) {
             <p className="mt-2 text-sm text-stone-600">{id.orders.payRest(formatDate(snapshot.payment.balanceDueBy))}</p>
           )}
           <p className="mt-2 text-sm text-stone-600">{id.invoice.validUntil(formatMoment(snapshot.payment.expiresAt))}</p>
-          <p className="mt-2 text-sm text-stone-500">{id.orders.proofSoon}</p>
+          <p className="mt-2 text-sm text-stone-500">{id.orders.proofBelow}</p>
         </div>
       )}
       <p role="note" className="mt-5 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
@@ -107,7 +108,9 @@ export function OrderPage() {
   if (!order.data) return <p className="text-stone-500">{id.common.loading}</p>
 
   const detail = order.data
-  const cancellable = !isStaff && detail.status === 'awaiting_payment' && detail.payment.amountPaid === 0
+  // A proof that is waiting for staff is money on its way, so it blocks a cancel just as paid money does (the API enforces it too).
+  const proofWaiting = detail.payments.some((payment) => payment.status === 'pending')
+  const cancellable = !isStaff && detail.status === 'awaiting_payment' && detail.payment.amountPaid === 0 && !proofWaiting
 
   async function cancel() {
     if (!window.confirm(id.orders.cancelConfirm(detail.code))) return
@@ -228,6 +231,8 @@ export function OrderPage() {
         </dl>
       </section>
 
+      <PaymentsSection order={detail} isStaff={isStaff} onChanged={order.reload} />
+
       <section aria-labelledby="invoices-heading" className="rounded-xl border border-stone-200 bg-white p-5">
         <h2 id="invoices-heading" className="text-lg font-bold">
           {id.orders.invoices}
@@ -238,6 +243,7 @@ export function OrderPage() {
               <span>
                 <span className="font-mono font-semibold">{invoice.number}</span>
                 <span className="ml-2 text-sm text-stone-500">{formatMoment(invoice.issuedAt)}</span>
+                {invoice.paidInFull && <span className="ml-2 rounded border border-accent px-1.5 text-xs font-bold text-accent">{id.invoice.paid}</span>}
               </span>
               <TextLink to={`/faktur/${invoice.id}`}>{id.orders.openInvoice}</TextLink>
             </li>
@@ -259,7 +265,9 @@ export function OrderPage() {
               {cancelling ? id.orders.cancelling : id.orders.cancel}
             </Button>
           ) : (
-            detail.status !== 'cancelled' && <p className="text-sm text-stone-500">{id.orders.cancelOnlyUnpaid}</p>
+            detail.status !== 'cancelled' && (
+              <p className="text-sm text-stone-500">{proofWaiting ? id.orders.cancelProofWaiting : id.orders.cancelOnlyUnpaid}</p>
+            )
           )}
         </div>
       )}

@@ -148,6 +148,25 @@ export class EnvironmentVariables {
   ORDER_VALID_HOURS: number = 48;
 
   /**
+   * How many payment proofs of one order may wait for a decision at the same time. A bound on
+   * abuse (someone attaching proof after proof), far above what a real customer needs.
+   */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  MAX_PENDING_PROOFS_PER_ORDER: number = 3;
+
+  /**
+   * The folder uploaded files are kept in (`private/` below it holds payment proofs). A relative
+   * path is counted from where the API is started, which is `backend/` for `pnpm start:dev`. It is
+   * git-ignored, and `private/` is never served as static files (design §6.4).
+   */
+  @IsString()
+  @MinLength(1)
+  STORAGE_DIR: string = './storage';
+
+  /**
    * Who the invoices come from and where to pay. Fictional by default: the real details are the
    * business's to set in `.env`, and never belong in the repository (design R14).
    */

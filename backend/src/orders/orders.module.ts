@@ -4,6 +4,7 @@ import { AvailabilityModule } from '../availability/availability.module';
 import { CatalogueModule } from '../catalogue/catalogue.module';
 import { InvoicesModule } from '../invoices/invoices.module';
 import { MailModule } from '../mail/mail.module';
+import { Payment } from '../payments/payment.entity';
 import { OrderItem } from './order-item.entity';
 import { Order } from './order.entity';
 import { OrdersController } from './orders.controller';
@@ -16,7 +17,8 @@ import { StaffOrdersController } from './staff-orders.controller';
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Order, OrderItem]),
+    // `Payment` is read, for the payments of an order and for "is a proof waiting?"; the payments module writes it.
+    TypeOrmModule.forFeature([Order, OrderItem, Payment]),
     CatalogueModule,
     AvailabilityModule,
     InvoicesModule,

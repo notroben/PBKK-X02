@@ -21,9 +21,10 @@ export const ORDER_CODE_UNIQUE = 'orders_code_uq';
 export const ORDER_SLOT_INDEX = 'orders_slot_idx';
 
 /**
- * Where an order is in its life (design §5.3). All five exist in the database from the start, since
- * they are the vocabulary of the state machine, but only the first and the fourth can happen
- * before payments are built: an order is placed `awaiting_payment` and can be `cancelled`.
+ * Where an order is in its life (design §5.3). All five exist in the database, since they are the
+ * vocabulary of the state machine. An order is placed `awaiting_payment`; verified payments move it
+ * to `partially_paid` and `paid` (`deriveStatus`); a customer can `cancel` it while nothing is paid.
+ * `expired` waits for the expiry job, a later and optional feature.
  */
 export enum OrderStatus {
   AwaitingPayment = 'awaiting_payment',
@@ -58,6 +59,14 @@ export enum OrderStatus {
 @Check(
   'orders_holds_date_chk',
   'NOT "holds_date" OR "amount_paid" >= "dp_required"',
+)
+// The status of an order that has been paid on agrees with its money (design §5.3: status is derived
+// from the settled sum). `awaiting_payment` is not tied to "nothing paid" here: a cancel is judged by
+// the money as well as by the label, and a test relies on that being possible to say.
+@Check('orders_paid_chk', '"status" <> \'paid\' OR "amount_paid" = "total"')
+@Check(
+  'orders_partially_paid_chk',
+  '"status" <> \'partially_paid\' OR ("amount_paid" > 0 AND "amount_paid" < "total")',
 )
 // A balance date exists exactly when the customer chose to pay a deposit.
 @Check(
@@ -143,7 +152,7 @@ export class Order {
   @Column({ type: 'bigint', transformer: rupiahColumn })
   dpRequired: number;
 
-  /** The sum of the settled payments. Nothing can settle one before payments exist, so it is 0 for now. */
+  /** The sum of the settled payments. Only `settlePayment` changes it, under the order's row lock. */
   @Column({ type: 'bigint', transformer: rupiahColumn, default: 0 })
   amountPaid: number;
 

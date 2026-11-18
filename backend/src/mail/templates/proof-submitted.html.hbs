@@ -1,0 +1,27 @@
+{{#> layout}}
+<p style="margin:0 0 12px;">Halo tim,</p>
+<p style="margin:0 0 12px;">
+  <strong>{{customerName}}</strong> baru saja mengunggah bukti pembayaran untuk pesanan <strong>{{orderCode}}</strong>.
+</p>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;">
+  <tr>
+    <td style="padding:4px 0;color:#57534e;">Jumlah</td>
+    <td style="padding:4px 0;text-align:right;font-weight:bold;">{{rupiah amount}}</td>
+  </tr>
+  <tr>
+    <td style="padding:4px 0;color:#57534e;">Dibayar pada</td>
+    <td style="padding:4px 0;text-align:right;">{{date paidOn}}</td>
+  </tr>
+  <tr>
+    <td style="padding:4px 0;color:#57534e;">Acara</td>
+    <td style="padding:4px 0;text-align:right;">{{date eventDate}}, {{city}}</td>
+  </tr>
+</table>
+
+<p style="margin:20px 0;">
+  <a href="{{queueUrl}}" style="display:inline-block;padding:10px 18px;background:#333740;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;">
+    Buka antrean verifikasi
+  </a>
+</p>
+{{/layout}}

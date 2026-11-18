@@ -334,8 +334,9 @@ describe('What the database refuses about orders (e2e)', () => {
     it('a sequence number below one is refused', async () => {
       const order = await make();
 
+      // A row with no payment must be number 1, so Postgres may name either rule first.
       await expect(issue(order.id, 0, 'FM/2026/0001/00')).rejects.toThrow(
-        'invoices_seq_chk',
+        /invoices_seq_chk|invoices_payment_chk/,
       );
     });
 

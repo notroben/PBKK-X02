@@ -32,6 +32,7 @@ export function InvoicePage() {
   if (!invoice.data) return <p className="text-stone-500">{id.common.loading}</p>
 
   const { snapshot } = invoice.data
+  const { settlement } = snapshot
 
   return (
     <article className="mx-auto max-w-3xl">
@@ -116,6 +117,62 @@ export function InvoicePage() {
           </tfoot>
         </table>
 
+        {settlement && (
+          <section aria-labelledby="received-heading" className="mt-8 rounded-lg bg-stone-50 p-5 print:border print:border-stone-300 print:bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="received-heading" className="font-semibold">
+                {id.invoice.received}
+              </h2>
+              {settlement.paidInFull && (
+                <span className="rounded-md border-4 border-accent px-4 py-1 text-2xl font-extrabold tracking-widest text-accent">
+                  {id.invoice.paid}
+                </span>
+              )}
+            </div>
+            <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-stone-500">{id.invoice.receivedAmount}</dt>
+                <dd className="text-lg font-bold">{formatRupiah(settlement.payment.amount)}</dd>
+                <dd className="text-stone-600">
+                  {id.payments.method[settlement.payment.method]} · {id.invoice.receivedOn(formatDate(settlement.payment.paidOn))}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-stone-500">{id.invoice.totalPaid}</dt>
+                <dd className="font-semibold">{formatRupiah(settlement.totalPaid)}</dd>
+              </div>
+              <div>
+                <dt className="text-stone-500">{id.invoice.balanceLeft}</dt>
+                <dd className="font-semibold">{formatRupiah(settlement.balance)}</dd>
+              </div>
+              {settlement.balance > 0 && snapshot.payment.balanceDueBy && (
+                <div>
+                  <dt className="text-stone-500">{id.invoice.balanceDueBy}</dt>
+                  <dd className="font-semibold">{formatDate(snapshot.payment.balanceDueBy)}</dd>
+                </div>
+              )}
+            </dl>
+            {settlement.payments.length > 1 && (
+              <div className="mt-4">
+                <h3 className="text-sm font-medium text-stone-500">{id.invoice.paymentsSoFar}</h3>
+                <ul className="mt-1 divide-y divide-stone-200 text-sm">
+                  {settlement.payments.map((paid, index) => (
+                    <li key={`${paid.paidOn}-${index}`} className="flex justify-between gap-4 py-1">
+                      <span>
+                        {formatDate(paid.paidOn)} · {id.payments.method[paid.method]}
+                      </span>
+                      <span className="whitespace-nowrap">{formatRupiah(paid.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {settlement.paidInFull && <p className="mt-3 text-sm text-stone-600">{id.invoice.paidInFull}</p>}
+          </section>
+        )}
+
+        {/* The opening bill says how to pay; the invoice of a payment says what was received instead. */}
+        {!settlement && (
         <section aria-labelledby="pay-heading" className="mt-8 rounded-lg bg-stone-50 p-5 print:border print:border-stone-300 print:bg-white">
           <h2 id="pay-heading" className="font-semibold">
             {id.invoice.toPay}
@@ -146,6 +203,7 @@ export function InvoicePage() {
           <p className="mt-3 text-sm text-stone-600">{id.invoice.validUntil(formatMoment(snapshot.payment.expiresAt))}</p>
           <p className="text-sm text-stone-600">{id.invoice.dpNote}</p>
         </section>
+        )}
 
         <p className="mt-6 text-xs text-stone-400">{id.invoice.frozen}</p>
       </div>

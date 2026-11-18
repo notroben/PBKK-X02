@@ -1,0 +1,19 @@
+{{#> layout}}
+<p style="margin:0 0 12px;">Halo {{customerName}},</p>
+<p style="margin:0 0 12px;">
+  Bukti pembayaran sebesar <strong>{{rupiah amount}}</strong> (dibayar {{date paidOn}}) untuk pesanan
+  <strong>{{orderCode}}</strong> belum bisa kami terima.
+</p>
+
+<p style="margin:0 0 12px;padding:10px 12px;background:#fee2e2;border-radius:6px;">
+  <strong>Alasannya:</strong> {{reason}}
+</p>
+
+<p style="margin:0 0 12px;">Kamu bisa mengunggah bukti yang baru di halaman pesananmu.</p>
+
+<p style="margin:20px 0;">
+  <a href="{{orderUrl}}" style="display:inline-block;padding:10px 18px;background:#333740;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:bold;">
+    Buka pesananku
+  </a>
+</p>
+{{/layout}}

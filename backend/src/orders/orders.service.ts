@@ -25,6 +25,7 @@ import type { EnvironmentVariables } from '../config/env.validation';
 import { InvoicesService } from '../invoices/invoices.service';
 import type { Location } from '../locations/location.entity';
 import { OutboxService } from '../mail/outbox.service';
+import { Payment, PaymentStatus } from '../payments/payment.entity';
 import {
   type PaymentChoice,
   type PricingPolicy,
@@ -91,6 +92,7 @@ export class OrdersService {
   constructor(
     @InjectRepository(Order) private readonly orders: Repository<Order>,
     @InjectRepository(OrderItem) private readonly items: Repository<OrderItem>,
+    @InjectRepository(Payment) private readonly payments: Repository<Payment>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly catalogue: CatalogueService,
     private readonly availability: AvailabilityService,
@@ -211,7 +213,17 @@ export class OrdersService {
     });
     if (!order) throw orderNotFound();
     assertCanSee(user, order);
-    return OrderDetailDto.from(order, await this.invoices.forOrder(order.id));
+    // Read after the check, so nothing about an order's money leaks to someone who may not see it.
+    // An order has a handful of payments at most (a few proofs may wait at once), so no paging.
+    const payments = await this.payments.find({
+      where: { orderId: order.id },
+      order: { createdAt: 'ASC', id: 'ASC' },
+    });
+    return OrderDetailDto.from(
+      order,
+      await this.invoices.forOrder(order.id),
+      payments,
+    );
   }
 
   /** A customer's own orders, newest first. */
@@ -305,9 +317,10 @@ export class OrdersService {
   }
 
   /**
-   * A customer cancels their own order, as long as it is still waiting for its first payment.
-   * The order row is locked first, so that a payment being accepted at the same moment (a later
-   * phase takes the same lock) and this cancellation cannot both go through.
+   * A customer cancels their own order, as long as it is still waiting for its first payment: no
+   * money received, and no proof waiting to be checked. The order row is locked first, so that a
+   * payment being accepted (or a proof being uploaded) at the same moment, which take the same
+   * lock, and this cancellation cannot both go through.
    */
   async cancel(
     user: AuthenticatedUser,
@@ -321,14 +334,21 @@ export class OrdersService {
       });
       if (!order) throw orderNotFound();
       if (order.userId !== user.id) throw forbidden();
-      // "Nothing paid" is judged by the money, as well as by the status. (Once payments can be
-      // submitted for approval, a pending one will also block this: see design §5.3.)
+      // "Nothing paid" is judged by the money, as well as by the status.
       if (
         order.status !== OrderStatus.AwaitingPayment ||
         order.amountPaid > 0
       ) {
         throw orderNotCancellable();
       }
+      // A proof that is waiting for staff is money on its way: approving it a moment after the
+      // order was cancelled would take money for an order that no longer exists (design §5.3).
+      // A rejected proof is not: nothing was received.
+      const proofWaiting = await manager.existsBy(Payment, {
+        orderId: id,
+        status: PaymentStatus.Pending,
+      });
+      if (proofWaiting) throw orderNotCancellable();
 
       order.status = OrderStatus.Cancelled;
       order.cancelledAt = this.clock.now();

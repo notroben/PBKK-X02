@@ -13,6 +13,7 @@ import { OrderPage } from './pages/OrderPage.tsx'
 import { RegisterPage } from './pages/RegisterPage.tsx'
 import { ServicePage } from './pages/ServicePage.tsx'
 import { StaffOrdersPage } from './pages/StaffOrdersPage.tsx'
+import { StaffPaymentsPage } from './pages/StaffPaymentsPage.tsx'
 import { AdminCataloguePage } from './pages/admin/AdminCataloguePage.tsx'
 import { AdminServicePage } from './pages/admin/AdminServicePage.tsx'
 
@@ -54,6 +55,7 @@ export const router = createBrowserRouter([
             element: <RequireRole roles={['operator', 'admin']} />,
             children: [
               { path: 'staf', element: <StaffOrdersPage /> },
+              { path: 'staf/pembayaran', element: <StaffPaymentsPage /> },
               { path: 'staf/pesanan/:orderId', element: <OrderPage /> },
             ],
           },

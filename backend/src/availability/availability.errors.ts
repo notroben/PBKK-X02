@@ -25,3 +25,22 @@ export const dateUnavailable = () =>
     'This date is no longer available',
     HttpStatus.CONFLICT,
   );
+
+/**
+ * What *staff* are told when a payment cannot lock its day (design §5.4). Unlike the two above
+ * these are specific, because the person approving the payment needs to know what to do: the day
+ * was taken by someone whose payment was verified first, or the team closed it.
+ */
+export const dateTaken = () =>
+  new AppException(
+    'DATE_TAKEN',
+    'Another order has already taken the last place on this date',
+    HttpStatus.CONFLICT,
+  );
+
+export const dateClosed = () =>
+  new AppException(
+    'DATE_CLOSED',
+    'This date has been closed by the team',
+    HttpStatus.CONFLICT,
+  );

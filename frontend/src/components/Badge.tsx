@@ -4,6 +4,7 @@ const TONE = {
   neutral: 'bg-stone-100 text-stone-700',
   accent: 'bg-accent text-white',
   muted: 'bg-stone-200 text-stone-500',
+  danger: 'bg-red-50 text-red-700',
 } as const
 
 /** A small label such as "3 jam", "Paket teratas" or "Nonaktif". */

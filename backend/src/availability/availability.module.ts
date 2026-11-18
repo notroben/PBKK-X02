@@ -5,6 +5,7 @@ import { Order } from '../orders/order.entity';
 import { AvailabilitySlot } from './availability-slot.entity';
 import { AvailabilityController } from './availability.controller';
 import { AvailabilityService } from './availability.service';
+import { DateClaims } from './date-claims';
 import { DateHolds } from './date-holds';
 import { OrderDateHolds } from './order-date-holds';
 
@@ -17,9 +18,10 @@ import { OrderDateHolds } from './order-date-holds';
   controllers: [AvailabilityController],
   providers: [
     AvailabilityService,
+    DateClaims,
     { provide: DateHolds, useClass: OrderDateHolds },
   ],
-  // Orders ask it which dates can be booked.
-  exports: [AvailabilityService],
+  // Orders ask it which dates can be booked; payments take a place on a day.
+  exports: [AvailabilityService, DateClaims],
 })
 export class AvailabilityModule {}

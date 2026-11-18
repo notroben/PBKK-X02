@@ -44,9 +44,14 @@ export function RootLayout() {
               </>
             )}
             {isStaff && (
-              <NavLink to="/staf" className={navLinkClass}>
-                {id.nav.staff}
-              </NavLink>
+              <>
+                <NavLink to="/staf" end className={navLinkClass}>
+                  {id.nav.staff}
+                </NavLink>
+                <NavLink to="/staf/pembayaran" className={navLinkClass}>
+                  {id.nav.verification}
+                </NavLink>
+              </>
             )}
             {isAdmin && (
               <NavLink to="/admin/katalog" className={navLinkClass}>

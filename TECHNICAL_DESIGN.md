@@ -1,7 +1,7 @@
 # FotoMpel — Technical Design: Event Service Booking Platform
 
-> **Version:** 0.7 (Phases 0 to 4 built)
-> **Last Updated:** 2026-11-16
+> **Version:** 0.8 (Phases 0 to 5 built)
+> **Last Updated:** 2026-11-17
 > **Course:** [X02] Final Project — Framework Programming (Pemrograman Berbasis Kerangka Kerja), ITS Informatics
 > **Project type:** 💡 Custom Project (individual)
 > **Deadline:** Mon 21 Dec 2026, 23:59:59 — one file, ≤ 10 MB, uploaded to NZ LMS (`[X02] The Final Project`)
@@ -30,7 +30,7 @@
 
 ## 0. Status & Relationship to the PhotoJo Design
 
-**Status:** 🚧 **v0.7. Phases 0 (foundation), 1 (authentication and RBAC), 2 (the catalogue), 3 (availability) and 4 (pricing and orders) are built and verified; Phases 5–8 are not.** Sections 1–12 describe the design; every choice that is
+**Status:** 🚧 **v0.8. Phases 0 (foundation), 1 (authentication and RBAC), 2 (the catalogue), 3 (availability), 4 (pricing and orders) and 5 (payments and the date lock) are built and verified; Phase 8 is not, and Phases 6 and 7 are optional.** Sections 1–12 describe the design; every choice that is
 not yet confirmed is listed in §13 with a recommended default. **Where an open decision has no answer by the
 phase that needs it, its recommendation becomes the decision.**
 
@@ -326,6 +326,19 @@ boundaries. No microservices, no queue broker, no Redis (§13, O6).
   `NODE_ENV=test`, so no timer can fire inside a test.
 - `AvailabilityModule` now exports `AvailabilityService` and binds `DateHolds` to `OrderDateHolds`, which counts rows of `orders` (§5.5).
 
+**As built (Phase 5).** What differs from, or adds to, the table above:
+
+- **`PaymentsModule`** holds the customer's proof upload, the staff's decisions and the one routine that makes a payment count. Its controllers are `PaymentsController`
+  (`POST /orders/:orderId/payments`, `GET /payments/:id/proof`) and `StaffPaymentsController` (`/staff/payments`, approve, reject, and recording a payment directly).
+  `PaymentsService` is the transaction and its locks; **`PaymentSettlement`** is `settlePayment` of §5.4, in a file of its own so it can be read on its own, and approving a proof and
+  recording a payment both end in it. `deriveStatus` (a pure function) lives with the orders.
+- **`FilesModule`** checks an upload by its first bytes (`detectFileType`), stores it under a name it makes up, and reads it back. It has no routes: a file is served by the route of
+  whatever owns it, after that route has checked who is asking. `StoredFile` is the class of the `files` table, so it is never mistaken for the browser's `File`.
+- **`AvailabilityModule`** now also exports **`DateClaims`**: the three steps of §5.4 that take a place on a day (make sure the day's row exists, lock it, count). It is the only code that
+  does, and the only caller is `PaymentSettlement`.
+- **`InvoicesModule`** gained `issueForPayment`, which writes the invoice of an accepted payment (§5.6). **`MailModule`** gained three templates (§8.2).
+- `OrdersModule` reads `payments` (for an order's payment list, and to refuse a cancel while a proof is waiting) but never writes it, as `AvailabilityModule` reads `orders`.
+
 **Cross-cutting (registered globally, configured by one `configureApp(app)` function that both `main.ts` and the E2E
 tests call, so tests exercise the same pipeline as production):**
 
@@ -382,7 +395,7 @@ All tunable business rules are **environment configuration with documented defau
 | `COMPANY_*` | fictional | Name, address and bank account printed on invoices |
 
 **Settings that exist so far** (Phases 0, 1, 3 and 4; validated by `src/config/env.validation.ts`; `backend/.env.example` lists them). The
-business-rule keys above are added by the phase that first uses them; `MAX_PENDING_PROOFS_PER_ORDER` and `APP_TIMEZONE` wait for Phase 5 and Phase 6. A bad value
+business-rule keys above are added by the phase that first uses them; `APP_TIMEZONE` waits for Phase 6. A bad value
 stops the app at startup with every problem listed. Tests never read `.env`: `test/env.ts` supplies their settings.
 
 | Key | Default | Meaning |
@@ -399,6 +412,8 @@ stops the app at startup with every problem listed. Tests never read `.env`: `te
 | `DP_MINIMUM` | `500000` | The deposit: verified payments reaching `min(DP_MINIMUM, total)` lock the date. Whole rupiah, 1 to Rp 1.000.000.000 |
 | `BALANCE_DUE_DAYS` | `3` | The balance is due this many days before the event (H-3), and an event closer than that is paid in full. 1 to 60 |
 | `ORDER_VALID_HOURS` | `48` | How long an order is open for payment, from when it was placed. 1 to 720 |
+| `MAX_PENDING_PROOFS_PER_ORDER` | `3` | How many payment proofs of one order may wait for staff at the same time (a bound on abuse). 1 to 20 |
+| `STORAGE_DIR` | `./storage` | Where uploaded files are kept; payment proofs go to `private/` below it. Counted from where the API starts (`backend/`), git-ignored, and never served as static files. Tests use a folder under the system's temp directory |
 | `COMPANY_NAME` · `COMPANY_ADDRESS` · `COMPANY_BANK_NAME` · `COMPANY_BANK_ACCOUNT` · `COMPANY_BANK_HOLDER` | fictional | Who an invoice is from and where to pay (`FotoMpel`, `Jl. Contoh No. 1, Surabaya`, `Bank Contoh`, `0000 0000 00`). The real details belong in `.env`, never in the repository (R14). They are copied into each invoice when it is issued |
 | `SMTP_HOST` · `SMTP_PORT` · `MAIL_FROM` | `localhost` · `1025` · `FotoMpel <no-reply@fotompel.test>` | The mail server the outbox sends through: Mailpit in development |
 | `APP_URL` | `http://localhost:5173` | Where the web app lives, for the links in emails. No path, no trailing slash |
@@ -560,10 +575,10 @@ matters for how the calendar counts (§5.5). What the table above does not show:
 | **`invoices`** | `order_id`, `payment_id` (null for the opening bill), `seq`, `number` unique (`FM/2026/0142/02`), `status`, `public_token` unique, `snapshot jsonb`, `issued_at`, `void_reason`. `UNIQUE (order_id, seq)` |
 
 **As built (Phase 4).** `orders`, `order_items` and `invoices` exist, with `email_outbox` below (migration `CreateOrdersInvoicesAndOutbox`); `payments`
-waits for Phase 5. Columns of the table above that belong to stories outside the plan are **not there yet**, and each arrives with its story: `source`
+came in Phase 5 (below). Columns of the table above that belong to stories outside the plan are **not there yet**, and each arrives with its story: `source`
 and a nullable `user_id` (U-15, staff-created orders: every order has an account for now), `voucher_id` and `discount_total` (U-18; with no voucher the
 total is the sum of the lines, so `subtotal` is not stored either), `hold_reason` and `held_by` (the admin's hold, U-20), and on invoices
-`payment_id`, `status`, `void_reason` (Phase 5 and 6) and `public_token` (U-15). What the table does not show:
+`status`, `void_reason` (Phase 6, with voiding a payment) and `public_token` (U-15). What the table does not show:
 
 - **The order code** `FM-2026-0142` comes from the sequence `order_code_seq`, created by hand in the migration (TypeORM cannot declare a sequence). A
   sequence is not rolled back, so a failed order still uses a number: gaps are normal. The year is the year in Jakarta.
@@ -581,6 +596,22 @@ total is the sum of the lines, so `subtotal` is not stored either), `hold_reason
   first" and the hourly order limit follow the time the application believes it is, and a test can move that time.
 - `orders_slot_idx` is a partial index, `(location_id, event_date) WHERE holds_date`, which is exactly the set the calendar counts (§5.5).
   `orders_user_idx (user_id, created_at)` serves "my orders" and the hourly limit; `orders_event_date_idx` serves the staff's date filters.
+
+**As built (Phase 5)** (migration `CreatePaymentsAndFiles`). Two tables and one column are new, and what is on `orders` and `invoices` is tightened:
+
+- **`files`**: `stored_name` (unique), `original_name`, `mime_type`, `size_bytes` (`CHECK > 0`), `uploaded_by` (`RESTRICT`), `created_at`. The row is the record; the bytes are on disk
+  under `stored_name`. A file is referenced by the row that uses it (`payments.proof_file_id`), so one that nothing references can be found and removed.
+- **`payments`**: `order_id` (`RESTRICT`), `method` (`bank_transfer`, `cash`, `other`), `amount` (`CHECK > 0`), `status` (`pending`, `settled`, `rejected`), `paid_on` (a Jakarta day, text),
+  `proof_file_id` (nullable, `RESTRICT`), `submitted_by` (the customer who uploaded it, or the staff member who recorded it), `reviewed_by` and `reviewed_at` (null exactly while pending),
+  `reject_reason` (written exactly when rejected), `created_at`. The design's `void_*` columns and the `void` status come with voiding a payment (Phase 6). Three more `CHECK`s say it in
+  SQL: `payments_reviewed_chk` (`status = 'pending'` exactly when `reviewed_at` is null), `payments_reviewer_chk` (a reviewer exactly when there is a review time) and
+  `payments_reject_reason_chk`. Indexes: `payments_order_idx (order_id, created_at)` and a partial `payments_pending_idx (created_at) WHERE status = 'pending'`, which is the queue.
+- **`invoices.payment_id`**, nullable, `RESTRICT`, unique (`invoices_payment_uq`: a payment has at most one invoice). `invoices_payment_chk` says the opening bill, and only it, has no
+  payment: `(payment_id IS NULL) = (seq = 1)`. The invoice has no `status` column yet; the LUNAS mark is in its snapshot (§5.6).
+- **`orders`** gained two `CHECK`s that tie the label to the money: `orders_paid_chk` (a `paid` order has `amount_paid = total`) and `orders_partially_paid_chk` (a `partially_paid` one has paid
+  more than nothing and less than everything). `awaiting_payment` is deliberately *not* tied to "nothing paid": a cancel is judged by the money as well as the label, and a test relies on being able to say so.
+- Deleting is `RESTRICT` throughout: an order with payments, an account that submitted one, a file that is someone's proof, and a payment that has an invoice are history and cannot be deleted.
+  The tests write each bad row directly, with the API out of the way (`test/payments-database.e2e-spec.ts`).
 
 | Table | Key columns and constraints |
 |---|---|
@@ -615,7 +646,8 @@ CREATE INDEX orders_due_idx    ON orders (balance_due_by) WHERE status IN ('awai
 **As built (Phase 4).** `total = subtotal - discount_total` is not written, because there is no discount yet: the total is the sum of the lines, and that sum is what
 `order_items` checks line by line. `NOT holds_date OR amount_paid >= dp_required` is written without its `hold_reason` alternative (the admin's hold is Could).
 `orders_slot_idx` exists. The two sweep indexes (`orders_expiry_idx`, `orders_due_idx`) arrive with the jobs that use them (Phase 6). `orders` tests try each rule
-with the API out of the way, by writing the bad row directly (`test/orders-database.e2e-spec.ts`).
+with the API out of the way, by writing the bad row directly (`test/orders-database.e2e-spec.ts`). **Phase 5** added `orders_paid_chk` and `orders_partially_paid_chk` (status agrees with the money),
+the three `payments` checks, `files_size_chk` and `invoices_payment_chk` (§4.3).
 
 ---
 
@@ -713,12 +745,24 @@ has paid and is waiting for staff would see their order lapse.
   then an order past its deadline can still be paid. The deadline is shown to the customer, in the email, on the invoice and on the order page.
 - **Cancel** (`POST /orders/:id/cancel`, the owner only): the order row is locked (`SELECT … FOR UPDATE`), then the order must be `awaiting_payment` **and**
   have `amount_paid = 0`, else `409 ORDER_NOT_CANCELLABLE`. The money is checked as well as the label, so an order that has been paid on cannot be cancelled even if
-  its status were left behind. The row lock is the same one a payment will take (Phase 5), so a payment landing at the same moment and a cancel cannot both
+  its status were left behind. The row lock is the same one a payment takes (Phase 5), so a payment landing at the same moment and a cancel cannot both
   go through: a test holds the row from a second connection, lets the cancel arrive, then commits a payment, and the cancel is refused. The reason is
-  optional. Phase 5 must also refuse a cancel while a proof awaits verification, which needs the `payments` table.
-- `deriveStatus`, extending, reactivating, expiry and staff cancel are later phases. All five statuses exist in the database already.
+  optional. Phase 5 added the second refusal: a cancel is also refused while a proof awaits verification (below).
+- Extending, reactivating, expiry and staff cancel are later phases. All five statuses exist in the database already.
 - **Per-customer limit:** ten orders in any hour, counted in the database (`orders_user_idx`), else `429 TOO_MANY_REQUESTS`. It is not the rate limiter's job, since
   the throttler runs before the user is known and would count per address, and an office shares one (§6.5).
+
+**As built (Phase 5).** Three more transitions exist, and the status is now worked out from the money.
+
+- **`deriveStatus(total, settledSum)`** (`orders/derive-status.ts`) is a pure function: `paid` once the settled sum reaches the total, `partially_paid` for anything above zero, else `awaiting_payment`.
+  It never answers `cancelled` or `expired`, which are decisions and not arithmetic. It is called after every change to a payment and nowhere else sets the status, so the label and the money
+  cannot disagree; the database backs that with `orders_paid_chk` and `orders_partially_paid_chk` (§4.3).
+- **Approve** (staff), **record directly** (staff) and the **customer's proof** are the transitions; §5.4 says how. An order moves to `partially_paid` and `paid` only that way.
+- **A customer's cancel is refused while a proof is waiting** (`409 ORDER_NOT_CANCELLABLE`): approving it a moment after the order was cancelled would take money for an order that no longer
+  exists. A *rejected* proof does not block it, because nothing was received. Both the cancel and the upload take the order's row lock, so they take turns; a test holds the row from a second connection
+  with a half-written proof in it, lets the cancel arrive, commits, and the cancel is refused.
+- **A cancelled order cannot be paid** (`409 ORDER_NOT_PAYABLE`), nor an expired or fully paid one.
+- Still not built: extending, reactivating, expiry (nothing acts on `expires_at` yet), staff cancel, voiding a payment.
 
 ### 5.4 Payments & the Date Lock (the central transaction)
 
@@ -757,7 +801,7 @@ Why this is correct:
 - The slot is upserted first with `ON CONFLICT DO NOTHING` so there is always a row to lock, even for a never-touched date.
 
 **Proven by the Phase 0 spike** (`backend/test/spikes/slot-lock.e2e-spec.ts`: 7 tests, run 10 times in a row without a
-failure; it is deleted once Phase 5 has the real concurrency test):
+failure; **deleted in Phase 5**, now that the real code and `concurrency.e2e-spec.ts` exist):
 - **The race is real.** The control test removes the slot lock: two claims on a one-slot day both succeed and the day is oversold.
   That is what makes the passing tests meaningful.
 - **TypeORM is enough.** `findOne(…, { lock: { mode: 'pessimistic_write' } })` inside `dataSource.transaction()` serialises
@@ -781,6 +825,27 @@ failure; it is deleted once Phase 5 has the real concurrency test):
 | Record directly | operator, admin | Same routine, created `settled`; optional proof |
 | **Void** | **admin only** | Reason required; reverses §5.3's "payment voided" row |
 | **Hold date without payment** | **admin only** | Reason recorded with who/when. Same slot lock and capacity check; the order then never expires (corporate clients who pay weeks later) |
+
+**As built (Phase 5).** The recipe above is `PaymentSettlement.settle` (`payments/payment-settlement.ts`) and `DateClaims.claim` (`availability/date-claims.ts`), and it is built as written, with these differences and additions.
+
+- **Who holds which lock, and when.** `PaymentsService` opens the transaction and locks the order row with `FOR UPDATE` (`lockOrder`), then calls `settle`; `settle` calls `claim`, which makes sure the
+  day's row exists, locks it, and counts. So the order is always locked before the day, two settlements cannot wait for each other, and **the same lock** is taken by an upload, an approval, a
+  rejection, a recording and a cancel: they take turns on one order. An approval reads the payment *again after* winning the order's lock, so two staff pressing "approve" on one proof cannot both act on
+  a payment that was pending a moment ago: the second waits, sees it decided, and gets `409 PAYMENT_NOT_PENDING`.
+- **The claim happens only for the payment that reaches the deposit.** `!order.holdsDate && newPaid >= order.dpRequired`: a payment below the deposit, or any payment after the day is held, takes no place and so
+  needs none, which is why a part-payment is fine on a day that has since filled up and only the payment that would lock the date is refused (`DATE_TAKEN`).
+- **A refusal leaves everything as it was.** `DATE_TAKEN`, `DATE_CLOSED` (staff closed the day), `AMOUNT_EXCEEDS_BALANCE` (other proofs were approved first and this one is now more than what is owed) and
+  `ORDER_NOT_PAYABLE` all throw inside the transaction, so the payment stays `pending`, the order is untouched, and no invoice, no email and no file is left behind. Staff then reject the proof with a reason
+  (the customer is told, and may order another date). A day that is full or closed shows *one* label to the public, but staff are told which it was (§5.5).
+- **`settle` does the whole job**: the status (`deriveStatus`), `amount_paid`, `holds_date`, the payment's `status`, `reviewed_by` and `reviewed_at` (from the clock), the invoice (`/02`, `/03`, …; §5.6) and the
+  "payment approved" email, all in the caller's transaction. Recording a payment directly builds a new `Payment` and hands it to the same `settle`, which saves it, so there is one set of rules, not two.
+- **Payments carry a day, a method and a proof.** A customer's upload says how much and on which day (`paid_on`: not in the future, and not before the day the order was placed, both judged in Jakarta) and attaches a
+  proof; it is always a `bank_transfer`. Staff recording a payment choose the method (`bank_transfer`, `cash`, `other`) and may attach a proof.
+- **What the concurrency tests prove** (`test/concurrency.e2e-spec.ts`, 15 tests, run six times in a row without a failure): two orders for the last place approved at the same instant, twelve rounds on twelve fresh
+  days, always exactly one `200` and one `409 DATE_TAKEN`; three orders on a day with two places; five on a day with three; a day nobody has touched (so there is no row to lock yet); two approvals of one
+  proof; an approval racing a rejection; two proofs that together exceed the price (one `422`, and the money never passes the total). The **lock tests** hold a row from a second database connection
+  so the order of events is fixed and not a matter of luck: an approval waits for whoever holds the order, then sees the order as it has become (expired) and refuses; an approval waits for whoever is
+  counting the day, then counts after them and finds it full; an upload waits for the order and is refused if the order was cancelled meanwhile. Removing either lock makes them fail (§10).
 
 ### 5.5 Availability
 
@@ -818,7 +883,8 @@ the partial index `orders_slot_idx`) and hands the dates back as text: a raw `da
 else changed, as promised: the rule and the endpoint were not touched. Tests now make real orders hold days and expect `half` and `full` over HTTP (capacity 1
 and 2; a day's own capacity; another city and another month never leak in). Two things follow from "an unpaid order holds no date":
 
-- Placing an order leaves its day `available`, so two customers can both order the last place, and the first whose payment is verified (Phase 5) gets it.
+- Placing an order leaves its day `available`, so two customers can both order the last place, and the first whose payment is verified (Phase 5, built) gets it. After a verified payment the calendar
+  shows `half` and `full` with no change to the calendar code: `OrderDateHolds` already counted `holds_date` orders.
 - `AvailabilityService.assertBookable(city, date)` is the single check "can this date be booked right now" for a quote or an order: the city must be
   switched on (`LOCATION_NOT_FOUND`), the date inside the booking window (`DATE_OUT_OF_RANGE`, `422`) and its state not `full` (`DATE_UNAVAILABLE`, `409`).
   A closed day and a full day give one answer, in the same words, as in the calendar. It is advice, like the month view: the lock in §5.4 decides.
@@ -841,8 +907,18 @@ and 2; a day's own capacity; another city and another month never leak in). Two 
 the labels): the number, the order code, when it was issued, the company and bank details, the customer and optional billing party, the event (date, time, city
 name, address), the lines (kind, label, quantity, unit price, line total), the total, and the payment terms (choice, deposit, amount due now, balance date,
 expiry). It is read back as stored: a test edits the package, the add-on and the city, even deletes the package, and the invoice does not change. Reading
-is `GET /orders/:id/invoices` and `GET /invoices/:id`, for the order's owner and staff (`403` for anyone else). The public-token view, void and the per-payment
-invoices come with Phases 5 and 6.
+is `GET /orders/:id/invoices` and `GET /invoices/:id`, for the order's owner and staff (`403` for anyone else). The public-token view and void come with Phase 6 and the stories outside the plan.
+
+**As built (Phase 5).** Each settled payment issues the next invoice, `InvoicesService.issueForPayment`, called inside the settling transaction (§5.4).
+
+- **The number** is the highest `seq` of the order plus one, which is safe because the order's row is locked while it is worked out; `UNIQUE (order_id, seq)` is the backstop. A payment has at most one invoice
+  (`invoices_payment_uq`), and only the opening bill has none (`invoices_payment_chk`). A rejected proof gets no invoice, and the opening bill is never touched.
+- **The snapshot** is the opening bill's (company, customer, event, lines, total, terms) with `payment.amountDueNow` meaning *what is still owed after this payment* (0 when it was the last), plus a `settlement`
+  part: the payment (amount, method, `paidOn`), every settled payment up to and including it (oldest first), the total received, the balance, and **`paidInFull`, the LUNAS mark**. Like the rest of the
+  snapshot it is data and no wording. A listed invoice says `paymentId` and `paidInFull`, so the web app can show LUNAS beside it without opening it.
+- **The web app** draws an invoice from its snapshot alone, as before. The opening bill says how to pay; the invoice of a payment says what was received, with the LUNAS stamp when it cleared the balance,
+  and prints the same way (§9).
+- Still not built: voiding a payment (which would mark its invoice void), and the public-token view.
 
 ### 5.7 Vouchers *(Could, U-18: built only if the §11.4 checkpoints allow)*
 
@@ -947,6 +1023,23 @@ explicitly, and E2E tests cover each case (§10).
 | Association | `files` row referenced by `service_images` or `payments.proof_file_id` |
 | Cleanup | A daily job removes files no row references |
 
+**As built (Phase 5).** Only the private half exists (payment proofs); service images are a Should item and have no code yet.
+
+- **The pipeline.** The proof is the `proof` part of a multipart request, held **in memory** (multer's default) under a limit of 5 MB, one file, a handful of short fields: an oversized file stops the upload with
+  `413 PAYLOAD_TOO_LARGE` as it arrives, a second file or a file under another name is a `400`. Memory and not "disk storage" because the file is *judged before anything is written*: `detectFileType` reads its first bytes
+  (JPEG, PNG, WebP via `RIFF…WEBP`, PDF via `%PDF-`) and anything else is `400 INVALID_FILE_TYPE`. A text file called `proof.png`, an HTML page, an SVG, a GIF, a program and an empty file are all refused, whatever
+  name and `Content-Type` the client gave; a PNG called `proof.pdf` is stored and served as the PNG it is. The check is the file's own signature, not a full parse, which is enough here: it is only ever sent back with its
+  detected type, `nosniff` and a policy that stops it running anything, and a person looks at it.
+- **The order of refusals** is cheapest first: no file (`FILE_REQUIRED`), the wrong type, the upload limit; then, with the order locked, someone else's order (`403`), an order that cannot take a payment, a nonsense date, more than is
+  owed, too many proofs waiting. The file is written to disk only once every check has passed, inside the transaction, and **taken off the disk again if the transaction fails** (a test makes the outbox fail and the file-row
+  insert fail and finds nothing left).
+- **The stored name** is `<random UUID>.<extension of the detected type>` in `<STORAGE_DIR>/private/`, opened with `wx` (never overwrites) and mode `0600`. No string the client sent is part of a path: its file name is kept only
+  as display metadata (the upload library already strips a path from it). Reading back, a stored name that is not exactly a UUID and a known extension is treated as missing, so even a hand-edited row cannot point outside the folder.
+- **Reading** is `GET /payments/:id/proof`, for the order's owner and for staff (`403` for anyone else, `401` without a token, `404` for a payment with no proof). It answers with the detected `Content-Type`, an `inline`
+  disposition whose file name is made on the server (`bukti-<order code>.png`, never the client's), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, and `Cache-Control: private, no-store`.
+  No static route serves the folder: the tests try eight likely addresses.
+- **Not built:** the daily job that removes files no row references (a housekeeping job, Phase 6).
+
 ### 6.5 Hardening Checklist
 
 | Threat | Control |
@@ -975,6 +1068,17 @@ explicitly, and E2E tests cover each case (§10).
 - **Injection and wildcards.** Search text reaches the database only as a bound parameter, and `%`, `_` and `\` in it are the characters themselves
   (`escapeLike`). Email templates escape HTML by default, so a customer name like `<script>` is shown as text, and the plain-text version keeps it as typed.
 - **Information leakage.** Failures of the outbox store a cut-short reason for admins and never show it to a customer; a `500` hides its cause.
+
+**As built (Phase 5).** Controls added by this phase, each shown by a test that fails when the control is broken (§10):
+
+- **Malicious or oversized uploads (R7).** Magic bytes, a 5 MB cap, a random stored name, a private folder no route serves, `nosniff` and a sandboxing policy on the response, a cap of three proofs waiting per order
+  (`MAX_PENDING_PROOFS_PER_ORDER`) and **ten uploads an hour per customer, counted in the database** like the order limit (the throttler runs before the user is known). §6.4.
+- **Broken access control (R5), proofs.** Uploading is the customer's, on their own order only (`403` for another's, and nothing is written); reading is the owner's and staff's; deciding is staff's. Every one is a `403` test.
+- **Mass assignment (R4), payments.** A request names only `amount` and `paidOn` (and, for staff, `method`): a `status`, `orderId`, `amountPaid`, `submittedBy` or `reviewedBy` is `400 UNKNOWN_FIELD`, and so is a
+  `status` slipped into a rejection. The amount is converted from the text a form sends by a strict rule (plain digits only: `1e3`, `0x10`, `1.5`, `-5` and an empty box are all refused).
+- **Replay and double submit.** Approve and reject check the payment's state *under the order's lock*, so a repeated or simultaneous decision is `409 PAYMENT_NOT_PENDING` and counts nothing twice.
+- **The money cannot pass the price.** Checked when a proof is uploaded and again when it is approved (other proofs may have landed first), and by `CHECK (amount_paid BETWEEN 0 AND total)` last.
+- **Emails written from a person's words** (a customer name, a rejection reason) are escaped in the HTML and left as typed in the text version, as before.
 
 ## 7. API
 
@@ -1112,6 +1216,23 @@ Could), and the public invoice by token. What differs from, or adds to, the tabl
 | `GET /orders/:id/invoices` · `GET /invoices/:id` | owner, staff | |
 | `GET /invoices/public/:token` | public | frozen snapshot only; rate limited |
 
+**As built (Phase 5).** Built: `POST /orders/:orderId/payments`, `GET /payments/:id/proof`, `GET /staff/payments`, `POST /staff/payments/:id/approve`, `POST /staff/payments/:id/reject` and
+`POST /staff/orders/:orderId/payments`. Not built: `POST /admin/payments/:id/void` (Phase 6) and `GET /invoices/public/:token` (U-15). What differs from, or adds to, the table above:
+
+- **`POST /orders/:orderId/payments`** is customers only (staff record payments below), multipart: `amount` (whole rupiah, as text), `paidOn` (`2026-12-03`) and the file in the field **`proof`**. There is no `method`: a customer's
+  payment is always a bank transfer. It answers `201` with the payment (`id`, `amount`, `method`, `status: pending`, `paidOn`, `hasProof`, `rejectReason`, `submittedAt`, `reviewedAt`).
+  Refusals: `400` (`VALIDATION_FAILED` per field, `FILE_REQUIRED`, `INVALID_FILE_TYPE`), `403` (not your order), `404`, `409` (`ORDER_NOT_PAYABLE`, `TOO_MANY_PENDING_PROOFS`), `413`, `422` (`AMOUNT_EXCEEDS_BALANCE`
+  with the balance in `details`, `PAID_ON_IN_FUTURE`, `PAID_ON_BEFORE_ORDER`), `429` (ten an hour).
+- **There is no `GET /orders/:id/payments`**: an order's payments come with the order itself (`GET /orders/:id` has a `payments` list, oldest first, for the owner and staff; a customer sees the rejection reason, and never who reviewed it).
+  Nothing about an order's money is read before the ownership check.
+- **`GET /staff/payments`** is the verification queue: paginated, `status` (`pending` unless asked otherwise), `q` (words, every one found in the order code or the customer's name), `from` and `to` (the day the money was sent,
+  both ends included, `from` after `to` is `400`), and `sort` (`oldest`, the default, or `newest`; both end with the id). Each entry is the payment and the order it is for (code, status, total, paid, deposit, whether the date is
+  locked, event date, city, customer and WhatsApp number).
+- **`POST /staff/payments/:id/approve`** answers `200` with the payment and its order as they now are. **`…/reject`** needs a `reason` of 3 to 300 characters (cleaned like other free text). Both are `409 PAYMENT_NOT_PENDING` for a
+  payment that was already decided. Approving can also be refused with `409 DATE_TAKEN`, `409 DATE_CLOSED`, `409 ORDER_NOT_PAYABLE` or `422 AMOUNT_EXCEEDS_BALANCE`, and then changes nothing (§5.4).
+- **`POST /staff/orders/:orderId/payments`** is the same form plus an optional `method`, and an optional proof; it is settled at once and answers `201` like an approval.
+- **Invoices** in an order's list say `paymentId` and `paidInFull`; an invoice's snapshot has the `settlement` part of §5.6.
+
 **Vouchers, reports, audit**
 
 | Method · Path | Access | Notes |
@@ -1156,7 +1277,9 @@ datastore to explain, with no benefit at this scale (§13, O6). Tests assert on 
 - **The timer.** `TasksService.sendDueEmails()` calls `processDue()` every 30 seconds and logs a failure without throwing. `ScheduleModule` is imported only when
   `NODE_ENV` is not `test`; a test asserts that the scheduler is not even loaded, so no timer can fire in the middle of one, and calls the job directly.
   The advisory lock of §8.3 is not needed by this job: `SKIP LOCKED` already stops two instances from sending the same row.
-- **The one email built** is "order created": to the account's address, in informal Bahasa Indonesia (O23), with the order code, the event, the lines, the total, how
+- **Phase 5 added three more** (the rest of the Essentials' four, §8.2): *proof submitted*, *payment approved* and *payment rejected*. Each is enqueued inside the transaction that makes the change, and the payload is a snapshot,
+  as for "order created". They are described after it.
+- **The first email built** was "order created": to the account's address, in informal Bahasa Indonesia (O23), with the order code, the event, the lines, the total, how
   to pay (the deposit and the date of the rest, or the whole price), the bank details, the deadline, a link to the order, and the plain statement that **the date is not locked
   until the deposit is verified**. The new-order alert to staff is not in the Essentials' four (§8.2).
 
@@ -1178,6 +1301,16 @@ datastore to explain, with no benefit at this scale (§13, O6). Tests assert on 
 
 **The Essentials send four emails:** order created, proof submitted (to staff), payment approved and payment rejected. The
 rest of the table belongs to the Should and Could stories.
+
+**As built (Phase 5)**: all four exist. The new three, in informal Bahasa Indonesia like the first (O23), each with its own template files:
+
+- **Proof submitted** (`proof-submitted`): one email to *each active operator and admin* (disabled staff are skipped; with no staff, none is written and the upload still works), with the order code, the customer's name, the
+  amount, the day it was paid, the event and a link to the queue (`APP_URL/staf/pembayaran`). The dedupe key is `proof-submitted:<payment id>:<staff id>`.
+- **Payment approved** (`payment-approved`), to the customer, also when staff *record* a payment: the amount, **whether the date is now locked** (a green "Tanggal acaramu sudah terkunci" box, or a plain statement that it is not
+  yet and what the deposit is), the order total, what has been paid and what is left, the date the rest is due for a deposit order, **LUNAS** when it was the last payment, the link to the order and the invoice number. It is written from
+  the payment's own invoice snapshot, so it says exactly what the invoice froze. Dedupe key `payment-approved:<payment id>`.
+- **Payment rejected** (`payment-rejected`), to the customer: the amount and day, **the reason** staff wrote (in a red box), and a link to upload a new proof. Dedupe key `payment-rejected:<payment id>`.
+- A decision the date refuses sends nothing (the transaction rolled back, so the row never existed), and a repeated decision sends nothing twice.
 
 ### 8.3 Scheduled Jobs
 
@@ -1264,11 +1397,28 @@ share one with the payment choice, and the confirmation is the order page): ① 
   `HH:MM`, address), after the first press of *Lanjut*, and typing in a field answers its complaint; a refusal the form missed is shown under its field.
 - **After placing** the customer lands on `/pesanan/:id` with a box: the code (with *Salin kode*), how to pay, the deadline, that the date is not locked. The box comes from
   `history.state`, which a browser keeps across a reload, so it shows again after refreshing that page and not after opening the order from the list.
-  Uploading a proof is Phase 5; the box says it is coming.
+  The box now points at the upload form below it (Phase 5).
 - **`/pesanan`** is *Pesanan saya*: status, event dates (`from`, `to`), part of the code, pages, all in the address bar as on the catalogue. **`/pesanan/:id`** is the order in full, with
   the cancel button while nothing is paid and a link to each invoice. **`/faktur/:id`** draws the invoice from its snapshot alone, and *Cetak atau simpan PDF* opens the browser's
   print dialog; printing hides the site's own header and footer. Staff open the same pages: **`/staf`** is now the order list (search, filters, sort, pages; it replaced the placeholder) and
   **`/staf/pesanan/:id`** is the order with the account's email and a WhatsApp link, and no cancel button.
+
+**As built (Phase 5).** The order page gained a **Riwayat pembayaran** section, the invoice page gained the part for a payment, and staff gained the verification queue.
+
+- **On an order** (`/pesanan/:id`, and `/staf/pesanan/:id` for staff) every payment is listed with its amount, a status badge (*Menunggu verifikasi*, *Diterima*, *Ditolak*), the method, the day it was paid, when it was
+  uploaded and decided, the rejection reason in red, and a **Lihat bukti** button. While the order can still take money the section ends with a form. For a customer it is **Unggah bukti pembayaran**: the amount (suggested: what
+  is needed to lock the date, else what is left, and editable), the transfer day (not past today in Jakarta), and the file. For staff it is **Catat pembayaran**: the same, plus the method, and the file is optional. The form
+  checks what is cheap before sending (a file chosen, not over 5 MB, a whole amount) and shows the API's answer to the rest under the box it is about (`AMOUNT_EXCEEDS_BALANCE` under the amount, a date rule under the date).
+  The cancel button is hidden while a proof is waiting, with the reason said.
+- **The proof is fetched with the token, not linked.** The access token lives in memory (§9, D16), so `<img src>` or a plain link cannot send it. `requestFile` fetches the file through the same client as every other call
+  (including the silent refresh after a `401`), and `ProofViewer` shows the bytes from an object URL, released when it is closed: an image in place, and a link that opens the same bytes in a new tab (which is how a PDF is read).
+- **`/staf/pembayaran`** (*Verifikasi bayar*, operators and admins) is the queue: tabs for *Menunggu* (the default), *Diterima* and *Ditolak*, a search by order code or name, the day the money was sent (`dari`, `sampai`),
+  and the sort, all in the address bar as on the other lists. Each entry shows the amount, the customer, the order (event, total, paid so far, the deposit, or that the date is already locked), the proof on demand, and
+  **Setujui** (after a confirmation: it counts money and may lock a date) and **Tolak**, which asks for the reason first. After a decision the list is loaded again and the result is said once above it, including *that the
+  date is now locked*. If the API answers `DATE_TAKEN` or `DATE_CLOSED` the entry says so, says the payment was not counted, and says to reject it with a reason and contact the customer.
+- **An invoice for a payment** shows *Pembayaran diterima* in place of "how to pay": the amount, method and day, what has been paid so far and what is left, the list of earlier payments, and a **LUNAS** stamp when it cleared the
+  balance. It prints like the opening bill.
+- The navigation has a *Verifikasi bayar* link for staff, next to *Pesanan staf*.
 
 **Language (D7).** All UI text and customer-facing emails are Bahasa Indonesia, kept in one strings module (`frontend/src/i18n/id.ts`)
 and one set of email templates, so the copy is revised in one place. There is no i18n framework: one language (§2.2). The tone is
@@ -1368,6 +1518,24 @@ pressable, the date cleared by a new city, the deposit option and its balance da
 details, the invoice and its print layout, the "order created" email reaching Mailpit through the worker with its outbox row marked `sent`, a stranger and a customer turned away from staff pages, staff finding the order by name and by part of the code, the cancel after a
 confirmation leaving the date available, no sideways scrolling at 390 px on the wizard's four steps and the lists, and no console error. The check created its data under a tag and removed it, and restored the order-code counter.
 
+**As built at the end of Phase 5.** 1420 tests in 53 suites (431 unit, 989 end-to-end); coverage 99.3 % statements, 82.9 % branches, 98.5 % functions, 99.4 % lines. Support added: `test/helpers/payments.ts`
+(`placeOrder` through the API, `uploadProof`, `recordPayment`, `approvePayment`, `rejectPayment`, `orderWithProof`, real file signatures, and `resetStorage` / `storedFiles` for the proof folder, which tests point at a temp directory), `clock.advanceMs`,
+and the lock-test recipe (a second connection that holds a row). The Phase 0 spike was deleted: `concurrency.e2e-spec.ts` is the real thing.
+
+- **Unit:** `deriveStatus` over a table of cases; `detectFileType` over every kind of file and near-miss (a WAV that is also RIFF, a signature cut short, HTML, SVG, GIF, a program, an empty file); the strict form-number converter.
+- **`concurrency.e2e-spec.ts`** (15 tests, run six times in a row without a failure): the design's headline test, plus the lock tests of §5.4. **`payments-settle.e2e-spec.ts`** (81): who may decide, the deposit boundary, status and money,
+  the calendar, `DATE_TAKEN` / `DATE_CLOSED` / `AMOUNT_EXCEEDS_BALANCE` / `ORDER_NOT_PAYABLE` leaving every table untouched, invoices and LUNAS, the emails as read, rejection, recording, and the queue.
+  **`payments-submit.e2e-spec.ts`** (69): the upload (who, what is recorded, every file type and size edge, every field, every rule, the limits, the staff emails, nothing left behind on failure). **`payments-proof.e2e-spec.ts`** (17): reading a proof and where it lives.
+  **`payments-database.e2e-spec.ts`** (36): bad rows written directly. **`journey.e2e-spec.ts`**: register to LUNAS through real endpoints and tokens. `orders-cancel.e2e-spec.ts` gained the proof-waiting cases, including a lock test.
+
+*Do the tests catch real bugs?* Twenty-three deliberate breakages were tried, one at a time, with every file restored and checked by hash afterwards: the day's row not locked while it is counted, the order row not locked, approve acting on the payment as it was before the lock was won, a
+full day still taking one more, a closed day still claimable, the date locking one rupiah late, every payment claiming the day again, more than is owed accepted, an unpayable order taking money, a paid order not marked paid, no LUNAS, any file accepted as a PDF, the client's file name used as the stored name, a stored
+name pointing outside the folder followed, one proof or one upload too many, a payment day in the future accepted, the day an order was placed judged in UTC, disabled staff still emailed, anyone able to read anyone's proof, a proof sent without its sandboxing policy, the queue showing the wrong status, and a cancel that ignores a waiting
+proof. Each made the intended tests fail. (A twenty-fourth, removing the explicit `nosniff` header, changed nothing: Helmet already sends it on every response, so it was an equivalent mutant and was replaced by the policy header above.) A scripted real Chrome then made 59 checks against the real API, database and Mailpit:
+the form refusing a missing file, one over 5 MB and a fraction without sending anything; a text file called `palsu.png` refused by the server in Bahasa; an amount above the balance shown under its box; a good proof listed as waiting, the order unchanged and the cancel button gone;
+the proof shown from a blob fetched with the token; a stranger and a customer turned away; staff approving one proof (the date locked, the calendar now showing it full) and being refused on the other (the day was taken, the card says what to do, the order untouched); a reason required to reject; recording cash locking a date;
+the first payment's invoice `/02` and the order paid with `/03` stamped LUNAS; the emails (proof submitted to staff, approved twice, rejected) reaching Mailpit through the worker; no sideways scrolling at 390 px; no console error. The check created its data under a tag and removed it, including the proof files on disk, and restored the order-code counter.
+
 ### 10.1 Lifecycle (PDF §2.3.4)
 
 | Hook | Does |
@@ -1382,18 +1550,18 @@ E2E runs `--runInBand` against one database (TRUNCATE between tests), so there i
 
 | File | Covers |
 |---|---|
-| `app.e2e-spec.ts` | **Full journey:** register → login → browse → availability → quote → create order → upload proof → staff approves → date locks → next customer sees `full` → invoice `/02` → outbox rows → customer sees `paid` |
+| `journey.e2e-spec.ts` | **Full journey** (built in Phase 5, through the real endpoints and real tokens): register → login → browse → availability → quote → create order → upload proof → staff approves → date locks → next customer sees `full` → invoice `/02` → outbox rows → customer sees `paid` |
 | `auth.e2e-spec.ts` | Register (valid / duplicate / weak password / bad WhatsApp); login; refresh rotation; **reuse detection revokes the family**; logout; forgot/reset; `401` and `403` matrix |
 | `users-rbac.e2e-spec.ts` | Invite/accept; role change; disabled user loses access immediately; **last-admin guard** |
 | `catalogue.e2e-spec.ts` | CRUD; search `q`; filters; sort; pagination bounds; `404`; `409 IN_USE` on delete |
-| `uploads.e2e-spec.ts` | `201` valid · `401` no token · `403` customer uploading a service image · `400` wrong type (incl. a `.png` that is really text) · `413` oversize · private proof forbidden to other customers · path-traversal filename harmless |
+| `payments-submit.e2e-spec.ts`, `payments-proof.e2e-spec.ts` (built in Phase 5; there are no service images yet) | `201` valid · `401` no token · `403` another customer uploading · `400` wrong type (incl. a `.png` that is really text) · `413` oversize · private proof forbidden to other customers · path-traversal filename harmless |
 | `availability.e2e-spec.ts` | The month view: which dates are listed; `available` / `half` / `full` for capacity 1, 2 and 3 and for a day's own capacity; blocked = full; public response contains no counts or reasons; bad months and cities |
 | `locations.e2e-spec.ts` | The list of cities (active only, ordered, no capacity); what the database refuses with the API bypassed |
 | `booking-window-settings.e2e-spec.ts` | The calendar with `MIN_LEAD_DAYS=0` and `MAX_HORIZON_DAYS=30` |
 | `pricing.spec.ts` (unit) | Every rule in §5.2; rounding; `dp` forbidden inside H-3; table-driven |
 | `orders.e2e-spec.ts` | Create `201` / missing fields `400` / **client-sent `price` rejected** / unknown package `404`; get `200`/`403`/`404`; cancel as owner `200`, non-owner `403`, after payment `409`; list filters + pagination |
-| `payments.e2e-spec.ts` | Submit; approve; reject; double-approve → `409`; amount over balance `422`; partial → paid; date locks exactly at `dp_required`; **void** by admin `200` / operator `403`; hold date (admin) |
-| **`concurrency.e2e-spec.ts`** | **Two orders for the last slot, both approved with `Promise.all`: exactly one succeeds, the other gets `409 DATE_TAKEN`, and held count = capacity.** Also: two simultaneous approvals of one payment; last voucher use redeemed twice |
+| `payments-settle.e2e-spec.ts`, `payments-database.e2e-spec.ts` (built in Phase 5; void and hold are not built) | Submit; approve; reject; double-approve → `409`; amount over balance `422`; partial → paid; date locks exactly at `dp_required`; **void** by admin `200` / operator `403`; hold date (admin) |
+| **`concurrency.e2e-spec.ts`** (built in Phase 5) | **Two orders for the last slot, both approved with `Promise.all`: exactly one succeeds, the other gets `409 DATE_TAKEN`, and held count = capacity.** Also: two simultaneous approvals of one payment; last voucher use redeemed twice |
 | `invoices.e2e-spec.ts` | Numbering `/01`, `/02`…; snapshot unchanged after a price edit; void on payment void; public token |
 | `vouchers.e2e-spec.ts` | CRUD; window, usage cap, restore on expiry/cancel |
 | `tasks.e2e-spec.ts` | Call jobs directly with a fake clock: expiry (skips orders with pending proof or a hold), reminders, weekly summary, outbox retry/backoff, dedupe |
@@ -1435,7 +1603,7 @@ genuinely ahead of plan.
 
 ### 11.1 Phases
 
-**The plan: the Essentials (Must stories).**
+**The plan: the Essentials (Must stories).** The numbering skips 6 and 7 on purpose: those two phases are the optional Should bundle and the unplanned Could stories, described below this table, and they kept their numbers when the plan was cut to the Essentials so that every reference to them elsewhere stays valid. Hardening and submission is Phase 8 and is part of the plan.
 
 | Phase | Delivers | Stories | Backend d | Frontend d | Total d |
 |---|---|---|---|---|---|
@@ -1488,7 +1656,7 @@ class on Friday, otherwise mostly free; weekends partly taken by events; no exam
 The earlier, broader plan (≈ 38 dev-days) fits none of these rows, which is why the plan is the Essentials (≈ 23). **They fit
 only at ≈ 3.3 dev-days a week.** At the literal 2.8 they need the cut ladder (§11.4, rungs 1–5) from the start (Q10).
 
-Calendar at 3.3 dev-days a week (Mon–Thu 2 h each, Friday 6 h, one weekend day 6 h; Tue 27 Oct is day 1):
+Calendar at 3.3 dev-days a week (Mon–Thu 2 h each, Friday 6 h, one weekend day 6 h; Tue 27 Oct is day 1). Phases 6 and 7 are optional and have no row here; they use only time that is ahead of this calendar (§11.1):
 
 | Phase | Plan d | Cumulative d | Planned finish | Demonstrable on that date |
 |---|---|---|---|---|
@@ -1497,7 +1665,7 @@ Calendar at 3.3 dev-days a week (Mon–Thu 2 h each, Friday 6 h, one weekend day
 | 2 ✅ | 2.5 | 8 | Fri 13 Nov | **Built 2026-10-29.** Catalogue CRUD; search, filter, sort; `409` on deleting a referenced row |
 | 3 ✅ | 2 | 10 | Mon 16 Nov | **Built 2026-11-03.** Pace gate A: a city's month with correct states; no counts in the public response |
 | 4 ✅ | 5 | 15 | Fri 27 Nov | **Built 2026-11-16.** Wizard → order + opening invoice → "order created" email in Mailpit; order history; staff order search |
-| 5 | 4.5 | 19.5 | Sat 5 Dec | **Pace gate B: feature freeze.** Proof → approve → date locks → next customer sees `full`; concurrency test green |
+| 5 ✅ | 4.5 | 19.5 | Sat 5 Dec | **Built 2026-11-17, ahead of the calendar.** Proof → approve → date locks → next customer sees `full`; concurrency test green. **Pace gate B: feature freeze** |
 | 8 | 3.5 | 23 | Sat 12 Dec | **Code freeze.** Coverage and security pass, README, packaging dry-run, video recorded |
 | Slack | ≈ 2.3 | – | Mon 14 – Fri 18 Dec | Video uploaded, **submit Fri 18 Dec.** Sat 19, Sun 20 and Mon 21 Dec stay spare |
 
@@ -1579,13 +1747,13 @@ window to confirm it plays · ☐ `youtube.link` file containing the URL · ☐ 
 |---|---|---|---|---|---|
 | **R1** | **Scope exceeds the time available.** 26 stories, 18 tables, full UI, solo | **High** | Unfinished core, or a rushed demo | Tiered stories; the plan is pre-trimmed to the Essentials, ≈ 23 dev-days (§11.1); weekly pace gates and a pre-agreed cut ladder (§11.4); vertical slices so something always runs; feature freeze after Phase 5 | Phase Definitions of Done |
 | **R2** | **I cannot explain code I did not write.** The grading criterion is understanding "almost every line" | **Medium-high** | Marks lost despite working software | Hand-write or fully walk through the core (auth, pricing, `settlePayment`, guards); keep dependencies few (custom guard over Passport, hand-written magic-byte check); keep a short `NOTES.md` of "why" per module; rehearse the video module by module | Phase reviews; video rehearsal |
-| **R3** | **Double-booking under concurrent requests.** The central technical risk | Medium | Two customers promised one slot | Order-row then slot-row `FOR UPDATE`; count under the lock; DB `CHECK`s; spike in Phase 0; `concurrency.e2e-spec.ts` run repeatedly | Phase 0 spike; Phase 5 |
+| **R3** | **Double-booking under concurrent requests.** The central technical risk | Medium | Two customers promised one slot | Order-row then slot-row `FOR UPDATE`; count under the lock; DB `CHECK`s; spike in Phase 0; `concurrency.e2e-spec.ts` run repeatedly | Phase 0 spike ✅; Phase 5 ✅ (the claim is `DateClaims`, settled by `PaymentSettlement`; fifteen concurrency tests run six times in a row without a failure; removing either lock, or counting before the lock, made them fail) |
 | **R4** | **Price tampering** via the API | High if unmitigated | Invoices for Rp 1 | Selection-only input; `forbidNonWhitelisted`; one pure pricing function used by quote and create; explicit test | Phase 4 ✅ built: ten kinds of client-sent field are `400 UNKNOWN_FIELD` (and a price in an add-on line); a test compares every quote with the order placed from it; breaking the sum made five tests fail (§10) |
-| **R5** | **Broken access control (IDOR):** a customer reads another's order, invoice or proof | Medium | Privacy breach, bank details exposed | Ownership checks in services (not only guards); private storage with authorised streaming; a `403` test for every owner-scoped route | Phase 4 ✅ for orders and invoices (one `assertCanSee`, `403` tests for open, list, invoice and cancel; breaking it made tests fail); Phase 5 for proofs |
+| **R5** | **Broken access control (IDOR):** a customer reads another's order, invoice or proof | Medium | Privacy breach, bank details exposed | Ownership checks in services (not only guards); private storage with authorised streaming; a `403` test for every owner-scoped route | Phase 4 ✅ for orders and invoices (one `assertCanSee`, `403` tests for open, list, invoice and cancel; breaking it made tests fail); Phase 5 ✅ for proofs (upload, read and decide each have `401` / `403` tests, and breaking the check made them fail) |
 | **R6** | **Refresh-token theft or replay** | Low-medium | Account takeover | httpOnly cookie, rotation, reuse detection that revokes the family, short access TTL, hashed storage, user status checked per request | Phase 1 ✅ built, and checked by breaking each control on purpose (§10) |
-| **R7** | **Malicious or oversized uploads** | Medium | Stored malware, disk exhaustion, path traversal | Magic-byte detection, size caps, random stored names, per-order pending cap, private directory, `nosniff`, rate limits | Phase 5 (proofs); Phase 6 if service images are built. Phase 2 has no uploads |
+| **R7** | **Malicious or oversized uploads** | Medium | Stored malware, disk exhaustion, path traversal | Magic-byte detection, size caps, random stored names, per-order pending cap, private directory, `nosniff`, rate limits | Phase 5 ✅ for proofs (§6.4: magic bytes, 5 MB, random names, private folder, `nosniff`, three waiting per order, ten an hour, all tested); Phase 6 if service images are built |
 | **R8** | **Timezone and date-boundary bugs.** H-3, "today", expiry and the dashboard's days differ between UTC and WIB | **Medium-high** | Wrong deadlines; a booking refused or allowed a day off | One `wib-time` helper; `date` columns for business dates; injected `Clock`; table-driven tests at 23:59 and 00:01 WIB; cron `timeZone` set | Phase 3 ✅ for the helper and the calendar (tested at 23:59 and 00:01 in Jakarta, in unit tests and over HTTP); Phase 4 ✅ for H-3 (the boundary tested across month and year ends and a leap year) and for the order code's year taken in Jakarta; Phase 6 (cron) still to come |
-| **R9** | **Money bugs**: rounding, float drift, partial payments | Medium | Wrong totals, unbalanced invoices | Integer rupiah, `floor` rule, `CHECK` constraints, `deriveStatus` unit-tested exhaustively, snapshots | Phase 4 ✅ for pricing and snapshots (integer rupiah everywhere, the database re-checks every line and the total's bounds, an invoice survives a price edit and a deleted package); Phase 5 for partial payments |
+| **R9** | **Money bugs**: rounding, float drift, partial payments | Medium | Wrong totals, unbalanced invoices | Integer rupiah, `floor` rule, `CHECK` constraints, `deriveStatus` unit-tested exhaustively, snapshots | Phase 4 ✅ for pricing and snapshots (integer rupiah everywhere, the database re-checks every line and the total's bounds, an invoice survives a price edit and a deleted package); Phase 5 ✅ for payments (`deriveStatus` and the `CHECK`s that tie the status to the money; the amount is checked at upload and again at approval; two proofs that together exceed the price are one `422`) |
 | **R10** | **Tests run against the wrong database** and wipe real data | Low | Data loss | Separate `_test` database; refusal to run unless the name ends in `_test`; **never point anything at PhotoJo's Supabase project** | Phase 0 |
 | **R11** | **Coverage discovered below 70 % at the end** | Medium | Requirement missed | Threshold enforced from Phase 0; tests are part of each phase's Definition of Done | Every phase |
 | **R12** | **Email failure or flakiness during the demo** | Medium | Embarrassing, not fatal | Outbox with retry; Mailpit locally; a pre-recorded fallback; test with a stub transport | Phase 6; pre-recording check |
@@ -1634,10 +1802,10 @@ Each default stands unless you change it by the "needed by" phase (D3).
 | **O5** | Email verification at registration | none · required before booking | **None in v1**; password reset still proves mailbox ownership. Add as a stretch. ✅ **Built as decided** (registration answers `EMAIL_TAKEN`, §6.1) | Phase 1 |
 | **O6** | Email delivery | direct send · DB outbox · BullMQ + Redis | **DB outbox + scheduler** (§8.1) | Phase 1 |
 | **O7** | Real SMTP for the demo | Mailpit only · Gmail app password · Brevo / Resend free tier | Mailpit for dev/test; a real provider only for the recorded demo | Phase 6 |
-| **O8** | Payment confirmation | customer proof + staff verify · staff-record only · Midtrans sandbox | **Proof + verify.** A Midtrans sandbox (signed webhook, idempotency key) is a worthwhile stretch because `method` already allows it, but it is not planned | Phase 5 |
-| **O9** | Invoice output | print-styled HTML · server PDF (pdfkit) | **HTML + "Save as PDF"** (PhotoJo's D-m); PDF only if time remains | Phase 5 |
+| **O8** | Payment confirmation | customer proof + staff verify · staff-record only · Midtrans sandbox | **Proof + verify.** A Midtrans sandbox (signed webhook, idempotency key) is a worthwhile stretch because `method` already allows it, but it is not planned. ✅ **Built as proof + verify** (Phase 5): a customer's proof, staff's approve or reject, and staff may also record a payment directly | Phase 5 |
+| **O9** | Invoice output | print-styled HTML · server PDF (pdfkit) | **HTML + "Save as PDF"** (PhotoJo's D-m); PDF only if time remains. ✅ **Done**: the invoice of each payment prints like the opening bill, with the LUNAS stamp on the last | Phase 5 |
 | **O10** | Image processing | none · `sharp` resize/WebP | **`sharp`** for service images if it installs cleanly; PhotoJo found unoptimised uploads silently hurt performance | Phase 6, with service images (no image code exists yet) |
-| **O11** | Private file serving | authorised streaming endpoint · signed URLs | **Streaming endpoint**: simplest to explain and test | Phase 5 |
+| **O11** | Private file serving | authorised streaming endpoint · signed URLs | **Streaming endpoint**: simplest to explain and test. ✅ **Done** (Phase 5): `GET /payments/:id/proof`, after an ownership check, with the detected type and `nosniff`; the web app fetches it with the access token | Phase 5 |
 | **O12** | Pagination | offset (`page`/`limit`) · cursor | **Offset**: matches the PDF's wording. ✅ **Built in Phase 2** (`page` up to 10 000, `limit` up to 100) | Phase 2 |
 | **O13** | Voucher consumption | at order creation · at first verified payment | **At creation, restored on expiry/cancel with nothing paid** (§5.7). Not built: vouchers are Could (U-18), and the order table has no voucher columns yet | Phase 4 |
 | **O14** | Real-time slice | none · SSE for calendar and queue | **None** unless Phases 0–7 finish early | Phase 8 |
@@ -1653,4 +1821,4 @@ Each default stands unless you change it by the "needed by" phase (D3).
 
 ---
 
-*End of document. Phases 0 and 1 were built on 2026-10-27, Phase 2 on 2026-10-29, Phase 3 on 2026-11-03 and Phase 4 on 2026-11-16; Phase 5 (payments and the date lock) is next.*
+*End of document. Phases 0 and 1 were built on 2026-10-27, Phase 2 on 2026-10-29, Phase 3 on 2026-11-03, Phase 4 on 2026-11-16 and Phase 5 on 2026-11-17; Phase 8 (hardening and submission) is next, after whatever of Phase 6 there is time for.*

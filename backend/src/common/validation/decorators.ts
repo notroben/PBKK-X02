@@ -142,6 +142,19 @@ export const CleanMultilineText = () =>
       .trim(),
   );
 
+/**
+ * A whole number that arrived as text: the fields of a multipart form are always text, so an
+ * amount comes as `"500000"`. Only plain digits are converted. `"1e3"`, `"1.5"`, `"-5"`, `" "` and
+ * `"0x10"` are left as text, so `@IsInt()` refuses them: `Number()` alone would turn the first and
+ * the last into numbers, and an empty field into 0. A real number (from a JSON body) passes through.
+ */
+export const WholeNumberFromText = () =>
+  Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && /^\d{1,15}$/.test(value.trim())
+      ? Number(value.trim())
+      : value,
+  );
+
 /** Emails are stored lower-case, so "Budi@Example.com" and "budi@example.com" are one account. */
 export const NormaliseEmail = () =>
   mapStrings((text) => text.trim().toLowerCase());

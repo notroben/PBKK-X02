@@ -46,3 +46,9 @@ export function isDateText(text: string | null): text is string {
   const milliseconds = Date.parse(`${text}T00:00:00Z`)
   return Number.isFinite(milliseconds) && new Date(milliseconds).toISOString().slice(0, 10) === text
 }
+
+/** Today in Jakarta, `2026-12-03`: what a payment date may not go past, whatever time zone the device is in. */
+export function todayInJakarta(now: Date = new Date()): string {
+  // Jakarta is UTC+7 all year round (no daylight saving time).
+  return new Date(now.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)
+}

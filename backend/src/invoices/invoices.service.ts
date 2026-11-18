@@ -9,9 +9,11 @@ import type { EnvironmentVariables } from '../config/env.validation';
 import { assertCanSee } from '../orders/order-access';
 import { Order } from '../orders/order.entity';
 import { orderNotFound } from '../orders/orders.errors';
+import type { OrderItem } from '../orders/order-item.entity';
+import type { Payment } from '../payments/payment.entity';
 import type { Quote } from '../pricing/quote';
 import { invoiceNumber } from './invoice-number';
-import type { InvoiceSnapshot } from './invoice-snapshot';
+import type { InvoicedPayment, InvoiceSnapshot } from './invoice-snapshot';
 import { Invoice } from './invoice.entity';
 
 const invoiceNotFound = () =>
@@ -28,6 +30,22 @@ export interface OpeningInvoiceInput {
   cityName: string;
   /** What the order was priced as: the lines and what is due now. */
   priced: Quote;
+}
+
+/** What is needed to write the invoice of a payment that was just accepted. */
+export interface PaymentInvoiceInput {
+  /** The order as it is *after* the payment: `amountPaid` and `status` already updated. */
+  order: Order;
+  /** The payment this invoice is for, already saved (it needs its id). */
+  payment: Payment;
+  cityName: string;
+  /** The order's lines, as they were bought. */
+  items: Pick<
+    OrderItem,
+    'kind' | 'label' | 'qty' | 'unitPrice' | 'lineTotal'
+  >[];
+  /** Every settled payment of the order up to and including `payment`, oldest first. */
+  settledPayments: Payment[];
 }
 
 @Injectable()
@@ -64,12 +82,97 @@ export class InvoicesService {
   ): Promise<Invoice> {
     const seq = 1;
     const issuedAt = this.clock.now();
-    const number = invoiceNumber(order.code, seq);
 
-    const snapshot: InvoiceSnapshot = {
-      number,
+    const snapshot = this.snapshotOf({
+      order,
+      cityName,
+      seq,
+      issuedAt,
+      items: priced.lines,
+      amountDueNow: priced.amountDueNow,
+    });
+
+    return manager.save(
+      manager.create(Invoice, {
+        orderId: order.id,
+        seq,
+        number: snapshot.number,
+        snapshot,
+        issuedAt,
+      }),
+    );
+  }
+
+  /**
+   * Issues the invoice of one accepted payment: the next number (`/02`, `/03` …), saying what was
+   * paid, everything received so far and what is left. The payment that clears the balance carries
+   * `paidInFull`, which the web app prints as LUNAS.
+   *
+   * Call it inside the transaction that settles the payment, with the order **already locked and
+   * updated** (`amountPaid`, `status`): the invoice is then saved, or not, together with the
+   * payment. The next number is "highest so far plus one", which is safe because the order's row
+   * lock means nobody else is issuing one for this order; the unique `(order_id, seq)` is the
+   * backstop if that were ever not true.
+   */
+  async issueForPayment(
+    manager: EntityManager,
+    { order, payment, cityName, items, settledPayments }: PaymentInvoiceInput,
+  ): Promise<Invoice> {
+    const seq = await this.nextSeq(manager, order.id);
+    const issuedAt = this.clock.now();
+    const listed: InvoicedPayment[] = settledPayments.map((settled) => ({
+      amount: settled.amount,
+      method: settled.method,
+      paidOn: settled.paidOn,
+    }));
+    const balance = order.total - order.amountPaid;
+
+    const snapshot = this.snapshotOf({
+      order,
+      cityName,
+      seq,
+      issuedAt,
+      items,
+      amountDueNow: balance,
+    });
+    snapshot.settlement = {
+      payment: {
+        amount: payment.amount,
+        method: payment.method,
+        paidOn: payment.paidOn,
+      },
+      payments: listed,
+      totalPaid: order.amountPaid,
+      balance,
+      paidInFull: balance === 0,
+    };
+
+    return manager.save(
+      manager.create(Invoice, {
+        orderId: order.id,
+        paymentId: payment.id,
+        seq,
+        number: snapshot.number,
+        snapshot,
+        issuedAt,
+      }),
+    );
+  }
+
+  /** What every invoice of an order says, whichever payment it is for. Written once, then frozen. */
+  private snapshotOf(input: {
+    order: Order;
+    cityName: string;
+    seq: number;
+    issuedAt: Date;
+    items: InvoiceSnapshot['items'];
+    amountDueNow: number;
+  }): InvoiceSnapshot {
+    const { order } = input;
+    return {
+      number: invoiceNumber(order.code, input.seq),
       orderCode: order.code,
-      issuedAt: issuedAt.toISOString(),
+      issuedAt: input.issuedAt.toISOString(),
       company: this.company,
       customer: {
         name: order.customerName,
@@ -80,35 +183,37 @@ export class InvoicesService {
       event: {
         date: order.eventDate,
         startTime: order.eventStartTime.slice(0, 5),
-        city: cityName,
+        city: input.cityName,
         address: order.eventAddress,
       },
-      items: priced.lines.map((line) => ({
-        kind: line.kind,
-        label: line.label,
-        qty: line.qty,
-        unitPrice: line.unitPrice,
-        lineTotal: line.lineTotal,
+      items: input.items.map((item) => ({
+        kind: item.kind,
+        label: item.label,
+        qty: item.qty,
+        unitPrice: item.unitPrice,
+        lineTotal: item.lineTotal,
       })),
       total: order.total,
       payment: {
         choice: order.paymentChoice,
         dpRequired: order.dpRequired,
-        amountDueNow: priced.amountDueNow,
+        amountDueNow: input.amountDueNow,
         balanceDueBy: order.balanceDueBy,
         expiresAt: order.expiresAt.toISOString(),
       },
     };
+  }
 
-    return manager.save(
-      manager.create(Invoice, {
-        orderId: order.id,
-        seq,
-        number,
-        snapshot,
-        issuedAt,
-      }),
-    );
+  private async nextSeq(
+    manager: EntityManager,
+    orderId: string,
+  ): Promise<number> {
+    const row = await manager
+      .createQueryBuilder(Invoice, 'i')
+      .select('COALESCE(MAX(i.seq), 0)', 'highest')
+      .where('i.orderId = :orderId', { orderId })
+      .getRawOne<{ highest: string | number }>();
+    return Number(row?.highest ?? 0) + 1;
   }
 
   /** The invoices of one order, oldest first. Nobody but the order's owner and staff may ask. */
