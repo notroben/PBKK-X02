@@ -10,11 +10,17 @@ import { InvoicesService } from '../invoices/invoices.service';
 import { Location } from '../locations/location.entity';
 import { OutboxService } from '../mail/outbox.service';
 import { deriveStatus } from '../orders/derive-status';
+import { extendedDeadline } from '../orders/order-deadline';
 import { OrderItem } from '../orders/order-item.entity';
 import { Order, OrderStatus } from '../orders/order.entity';
 import { User } from '../users/user.entity';
 import { Payment, PaymentStatus } from './payment.entity';
-import { amountExceedsBalance, orderNotPayable } from './payments.errors';
+import {
+  amountExceedsBalance,
+  orderNotPayable,
+  paymentNotLatest,
+  paymentNotSettled,
+} from './payments.errors';
 
 /** The orders that can still receive money. */
 const PAYABLE: OrderStatus[] = [
@@ -23,9 +29,10 @@ const PAYABLE: OrderStatus[] = [
 ];
 
 /**
- * `settlePayment`: the one routine that turns a payment into money on an order, and the one place
- * where a date is locked (design §5.4). Approving a customer's proof and recording a payment
- * directly both end here, so there is exactly one set of rules.
+ * The one place where money is counted on an order, and the one place where its date is locked or
+ * released (design §5.4). `settle` turns a payment into money: approving a customer's proof and
+ * recording a payment directly both end there, so there is exactly one set of rules. `reverse`
+ * takes a payment back when it was recorded in error.
  *
  * **The caller owns the transaction and has already locked the order row** (`SELECT … FOR UPDATE`).
  * That lock is what serialises everything that can happen to one order (a second approval, a
@@ -38,6 +45,7 @@ const PAYABLE: OrderStatus[] = [
 @Injectable()
 export class PaymentSettlement {
   private readonly appUrl: string;
+  private readonly orderValidHours: number;
 
   constructor(
     private readonly dateClaims: DateClaims,
@@ -47,6 +55,7 @@ export class PaymentSettlement {
     config: ConfigService<EnvironmentVariables, true>,
   ) {
     this.appUrl = config.get('APP_URL', { infer: true });
+    this.orderValidHours = config.get('ORDER_VALID_HOURS', { infer: true });
   }
 
   /**
@@ -88,6 +97,67 @@ export class PaymentSettlement {
     await manager.save(order);
 
     await this.issueInvoiceAndEmail(manager, order, payment);
+  }
+
+  /**
+   * Takes back a payment that was recorded in error (design §5.3, "payment voided"). As with
+   * `settle`, **the caller owns the transaction and has locked the order row**.
+   *
+   * The payment stays as a record, marked voided with who, when and why; its invoice is marked void;
+   * what the order has paid is added up again; the status follows; and if less than the deposit is
+   * left, the order gives its day back. Nothing is refunded here: this corrects the books.
+   *
+   * Payments are voided **newest first**. Every payment's invoice states the running total of all
+   * money received up to it, so voiding an older payment would leave a newer invoice claiming money
+   * that no longer counts (even a LUNAS mark). Newest first keeps every valid invoice true.
+   *
+   * No lock on the day is needed, because this only ever *releases* a place: a claim counting at the
+   * same moment still sees it as taken until this commits, which can refuse someone a moment too
+   * early but can never oversell.
+   *
+   * @throws PAYMENT_NOT_SETTLED (409) when the payment is pending, rejected or already voided.
+   * @throws PAYMENT_NOT_LATEST (409) when a newer payment of the order still counts.
+   */
+  async reverse(
+    manager: EntityManager,
+    order: Order,
+    payment: Payment,
+    admin: Pick<AuthenticatedUser, 'id'>,
+    reason: string,
+  ): Promise<void> {
+    if (payment.status !== PaymentStatus.Settled) throw paymentNotSettled();
+    if (await this.invoices.hasNewerValidInvoice(manager, payment.id)) {
+      throw paymentNotLatest();
+    }
+
+    const now = this.clock.now();
+    payment.status = PaymentStatus.Voided;
+    payment.voidedBy = admin.id;
+    payment.voidedAt = now;
+    payment.voidReason = reason;
+    await manager.save(payment);
+    await this.invoices.voidForPayment(manager, payment.id, reason);
+
+    // Added up again from the payments that still count, not subtracted from the stored total.
+    const counted = await manager.findBy(Payment, {
+      orderId: order.id,
+      status: PaymentStatus.Settled,
+    });
+    order.amountPaid = counted.reduce((sum, other) => sum + other.amount, 0);
+    if (order.amountPaid < order.dpRequired) order.holdsDate = false;
+    // `cancelled` and `expired` are decisions; taking money back does not undo them.
+    if (PAYABLE.includes(order.status) || order.status === OrderStatus.Paid) {
+      order.status = deriveStatus(order.total, order.amountPaid);
+    }
+    // Unpaid again: give the customer time, or the expiry sweep would take the order at once.
+    if (order.status === OrderStatus.AwaitingPayment) {
+      order.expiresAt = extendedDeadline(
+        order.expiresAt,
+        now,
+        this.orderValidHours,
+      );
+    }
+    await manager.save(order);
   }
 
   /** The invoice of this payment (`/02`, `/03` …) and the "payment approved" email, in the same transaction. */

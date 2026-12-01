@@ -5,6 +5,7 @@ import { CatalogueModule } from '../catalogue/catalogue.module';
 import { InvoicesModule } from '../invoices/invoices.module';
 import { MailModule } from '../mail/mail.module';
 import { Payment } from '../payments/payment.entity';
+import { OrderExpiryService } from './order-expiry.service';
 import { OrderItem } from './order-item.entity';
 import { Order } from './order.entity';
 import { OrdersController } from './orders.controller';
@@ -25,6 +26,8 @@ import { StaffOrdersController } from './staff-orders.controller';
     MailModule,
   ],
   controllers: [OrdersController, StaffOrdersController],
-  providers: [OrdersService],
+  providers: [OrdersService, OrderExpiryService],
+  // The scheduled job lives in `TasksModule` and calls it.
+  exports: [OrderExpiryService],
 })
 export class OrdersModule {}

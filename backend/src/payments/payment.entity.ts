@@ -14,13 +14,15 @@ import { User } from '../users/user.entity';
 
 /**
  * Where a payment is in its life. A customer's proof starts `pending` and staff decide it; a payment
- * that staff record themselves is `settled` from the start. (A voided payment is a later,
- * admin-only state: it arrives with that feature.)
+ * that staff record themselves is `settled` from the start. A `settled` payment that turns out to
+ * have been recorded in error is `voided` by an admin: the row stays as a record, but its money
+ * no longer counts.
  */
 export enum PaymentStatus {
   Pending = 'pending',
   Settled = 'settled',
   Rejected = 'rejected',
+  Voided = 'voided',
 }
 
 export enum PaymentMethod {
@@ -56,6 +58,16 @@ export enum PaymentMethod {
 @Check(
   'payments_reject_reason_chk',
   `("status" = 'rejected') = ("reject_reason" IS NOT NULL)`,
+)
+// Who voided it, when and why are written together, exactly when the payment is voided.
+@Check(
+  'payments_voided_chk',
+  `("status" = 'voided') = ("voided_at" IS NOT NULL)`,
+)
+@Check('payments_voider_chk', '("voided_by" IS NULL) = ("voided_at" IS NULL)')
+@Check(
+  'payments_void_reason_chk',
+  '("void_reason" IS NULL) = ("voided_at" IS NULL)',
 )
 export class Payment {
   @PrimaryGeneratedColumn('uuid')
@@ -123,6 +135,21 @@ export class Payment {
   /** Why it was rejected. The customer sees this. */
   @Column({ type: 'varchar', length: 300, nullable: true })
   rejectReason: string | null;
+
+  /** The admin who voided it, when, and why. All null unless the status is `voided`. */
+  @Column({ type: 'uuid', nullable: true })
+  voidedBy: string | null;
+
+  @ManyToOne(() => User, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'voided_by' })
+  voider: User | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  voidedAt: Date | null;
+
+  /** For the team only: a customer is not shown it. */
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  voidReason: string | null;
 
   /** When it was submitted. Written from the `Clock`, so "oldest first" and the hourly limit follow the application's time. */
   @Column({ type: 'timestamptz', default: () => 'now()' })

@@ -15,6 +15,12 @@ export const INVOICE_NUMBER_UNIQUE = 'invoices_number_uq';
 export const INVOICE_ORDER_SEQ_UNIQUE = 'invoices_order_seq_uq';
 export const INVOICE_PAYMENT_UNIQUE = 'invoices_payment_uq';
 
+/** `void` once the payment it records was voided. The document is kept, marked, and never edited. */
+export enum InvoiceStatus {
+  Issued = 'issued',
+  Void = 'void',
+}
+
 /**
  * One bill for one order. The first (`seq` 1, written `/01`) is issued when the order is placed and
  * says how to pay. Each payment that is accepted then issues one more (`/02`, `/03` …), which says
@@ -32,6 +38,8 @@ export const INVOICE_PAYMENT_UNIQUE = 'invoices_payment_uq';
 @Check('invoices_seq_chk', '"seq" >= 1')
 // Only the opening bill has no payment, and it is always number 1.
 @Check('invoices_payment_chk', '("payment_id" IS NULL) = ("seq" = 1)')
+// A void invoice says why, and only a void one does.
+@Check('invoices_void_chk', `("status" = 'void') = ("void_reason" IS NOT NULL)`)
 export class Invoice {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -63,6 +71,19 @@ export class Invoice {
 
   @Column({ type: 'jsonb' })
   snapshot: InvoiceSnapshot;
+
+  /** The one thing about an issued invoice that can change, and only from `issued` to `void`. */
+  @Column({
+    type: 'enum',
+    enum: InvoiceStatus,
+    enumName: 'invoice_status',
+    default: InvoiceStatus.Issued,
+  })
+  status: InvoiceStatus;
+
+  /** Copied from the voided payment. For the team: the API does not send it with the invoice. */
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  voidReason: string | null;
 
   /** From the `Clock`, the same instant that is written inside the snapshot. */
   @Column({ type: 'timestamptz', default: () => 'now()' })

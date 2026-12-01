@@ -145,6 +145,13 @@ function QueueItem({ payment, onDecided }: { payment: StaffPayment; onDecided: (
         <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{id.payments.rejectedBecause(payment.rejectReason)}</p>
       )}
 
+      {payment.status === 'voided' && payment.voidReason && (
+        <p className="rounded-lg bg-stone-100 p-3 text-sm text-stone-700">
+          {id.payments.voidedBecause(payment.voidReason)}
+          {payment.voidedAt && <span className="block text-stone-500">{id.payments.voidedAt(formatMoment(payment.voidedAt))}</span>}
+        </p>
+      )}
+
       {payment.hasProof ? <ProofViewer paymentId={payment.id} /> : <p className="text-sm text-stone-500">{id.payments.noProof}</p>}
 
       {problem && <Alert>{problem}</Alert>}

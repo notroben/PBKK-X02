@@ -138,6 +138,19 @@ export function rejectPayment(
     .send(body);
 }
 
+/** `POST /admin/payments/:id/void`. Takes any user, so a test can show who is refused. */
+export function voidPayment(
+  app: INestApplication<App>,
+  admin: Pick<User, 'id' | 'role'>,
+  paymentId: string,
+  body: Fields = { reason: 'Salah catat.' },
+) {
+  return request(app.getHttpServer())
+    .post(`${API}/admin/payments/${paymentId}/void`)
+    .set('Authorization', bearer(accessTokenFor(app, admin)))
+    .send(body);
+}
+
 /** Places an order through the API (so it has its opening invoice) and returns the order in full. */
 export async function placeOrder(
   app: INestApplication<App>,

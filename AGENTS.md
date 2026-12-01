@@ -152,18 +152,34 @@ closed in each. It is idempotent, never overwrites what an admin edited (a close
 
 ## Backlog for later phases (agent notes, not design)
 
-- **Phase 5 is built; this is what Phase 6 and 8 touch.** `PaymentSettlement.settle(manager, order, payment, reviewer)` is the one place money and the date lock change, and every caller must already hold the order row (`PaymentsService.lockOrder`, then the day's row inside `DateClaims.claim`: order first, then day, always). **Voiding a payment** (Phase 6 item 1, admin only) is a new status `void` on `payments` (an enum value: a migration), `void_reason`/`voided_by`/`voided_at`, `invoices.status`/`void_reason`, and a routine beside `settle` that takes the same order lock, recomputes `amount_paid` from the settled payments, re-derives the status with `deriveStatus`, releases `holds_date` when the sum falls below `dp_required`, and marks that payment's invoice void. The two `orders` CHECKs (`orders_paid_chk`, `orders_partially_paid_chk`) already bind the status to the money, so a void that forgets to re-derive fails loudly.
-- **The expiry sweep** (U-23) must skip an order that holds a date and an order with a *pending* payment (design §5.3): `payments_pending_idx` and `orders_expiry_idx` (not yet created) are for that. **Housekeeping** can delete files nothing points at: `files` rows with no `payments.proof_file_id` (a rolled-back upload removes its own bytes, so only a crash between write and commit can leave one).
-- **Staff cancel, extend, reactivate** (U-14) extend `OrdersService` and must take the order lock like the customer's cancel does. A staff cancel of a partly paid order keeps `holds_date`/`amount_paid` rules in view: the `cancelled` CHECK only ties the label to `cancelled_at`, and there are no refunds (design §2.2).
+- **Money and the date change in one class.** `PaymentSettlement.settle` counts a payment and `reverse` takes it back (void);
+  every caller must already hold the order row (`PaymentsService.lockOrder` / `lockPayment`, then the day's row inside
+  `DateClaims.claim`: order first, then day, always). Payments are voided newest first (design O24); relaxing that means voiding or
+  re-issuing the newer invoices too. A staff decision that leaves an order unpaid must go through `extendedDeadline` (O25).
+- **Expiry is built** (`OrderExpiryService`, every minute). Starting the API against a database with old unpaid orders expires them:
+  run browser checks against a scratch database (create one in the `db-test` container, `DATABASE_URL` + `STORAGE_DIR`
+  overrides, `migration:run`, `seed`, then `node dist/main`), not the author's dev data. **Housekeeping** (not built) could delete
+  files nothing points at: `files` rows with no `payments.proof_file_id`.
+- **Changing an enum that a `CHECK` or partial index mentions:** `migration:generate` writes a migration that fails half way.
+  Drop those constraints and the index around the type change and recreate them (see `AddPaymentVoidAndOrderExpiry`), then run,
+  revert and run it on a scratch database that holds rows.
+- **Staff cancel, extend, reactivate** (U-14, not built) extend `OrdersService` and must take the order lock like the customer's cancel
+  does. Reactivating an expired order also needs the `order-expired:<order id>` dedupe key to allow a second email. A staff cancel
+  of a partly paid order keeps `holds_date`/`amount_paid` rules in view: the `cancelled` CHECK only ties the label to
+  `cancelled_at`, and there are no refunds (design §2.2).
 - **Another email** is the same recipe as the three of Phase 5: the template files, the name in `EMAIL_TEMPLATES`, the payload in `EmailPayloads`, `outbox.enqueue(manager, …)` inside the transaction, a `dedupe_key`.
 - The staff area is `/staf` (orders), `/staf/pesanan/:orderId` and `/staf/pembayaran` (the verification queue); all under `RequireRole`. `OrderPage` serves customers and staff, and `PaymentsSection` shows the upload form to a customer and the "record a payment" form to staff.
 - Phase 6 items 5 and 8 (staff calendar, cities admin) extend `AvailabilityService` / `LocationsService`. A city's slots cascade on
   delete; `IN_USE` for a city comes from the orders' foreign key, so it needs no check of its own. A blocked day makes a payment that would lock it fail with `DATE_CLOSED`.
 - Service images (Should, Phase 6 item 7) reuse `FilesModule` (`FilesService.savePrivate` writes under `private/`; images need a `public/` variant, a `service_images` table, `@nestjs/serve-static` and `sharp`: check `pnpm view sharp type exports`
   first). Helmet sends `Cross-Origin-Resource-Policy: same-origin`; relax it for the public image route only. (It does not affect the proof: the web app fetches it with `fetch` and CORS, not an `<img src>` to the API.)
-- Per-route throttles (design §6.5): login, register and quote are `@Throttle` (per address); the order limit and the proof upload's ten an hour are counted in the database. Still to come: forgot-password 5/h (Phase 6).
+- Per-route throttles (design §6.5): login, register and quote are `@Throttle` (per address); the order limit and the proof upload's
+  ten an hour are counted in the database. Forgot-password (5/h) comes only with U-02.
+- The artwork list the author is filling is `ASSETS.md` (slots, sizes, folders under `frontend/public/art/`). Only the favicon is
+  picked up without code: wire each other file in when it arrives.
 - Admin pages are in the main bundle, not lazy-loaded. Fine at this size; split by route if the bundle grows.
-- The email outbox and its 30-second timer exist (`MailModule`, `TasksModule`); Phase 6 adds its jobs to `TasksService` (a refresh-token cleanup, the expiry sweep: `orders.expires_at` is stored but nothing acts on it yet) and an `invited` status if U-19 is built. A job takes a Postgres advisory lock if it must not run twice; the outbox does not, `SKIP LOCKED` is enough.
+- Both timers live in `TasksService` (outbox 30 s, expiry 60 s). A refresh-token cleanup and balance reminders are not built; an
+  `invited` user status only with U-19. A job takes a Postgres advisory lock only if row locks cannot protect it.
 - `MonthGrid`, `MonthNav`, `useAsync`, `useDebouncedDraft`, `problemsFrom` and `formatRupiah` / `formatDate` (`lib/dates.ts`) are the shared pieces; the booking wizard lives in `src/booking/` (draft in `sessionStorage`, one component per step) and `pages/BookingPage.tsx`.
 - A failed auto-login right after a successful registration shows the login error although the account exists (rare); revisit
   if it ever shows up in the demo.

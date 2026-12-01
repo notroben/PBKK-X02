@@ -8,11 +8,14 @@ import { PaymentStatusBadge } from './PaymentStatusBadge.tsx'
 import { ProofForm } from './ProofForm.tsx'
 import { ProofViewer } from './ProofViewer.tsx'
 import { TextLink } from './TextLink.tsx'
+import { VoidPaymentControl } from './VoidPaymentControl.tsx'
 
 interface PaymentsSectionProps {
   order: OrderDetail
   isStaff: boolean
-  /** Called after a payment was sent or recorded, so the page loads the order again. */
+  /** Only an admin is offered to void a payment. */
+  isAdmin: boolean
+  /** Called after a payment was sent, recorded or voided, so the page loads the order again. */
   onChanged: () => void
 }
 
@@ -22,9 +25,17 @@ interface PaymentsSectionProps {
  * proof that staff then check; for staff it records money they received directly. Whether the order
  * can take a payment is the API's decision: the form is only offered while it looks like it can.
  */
-export function PaymentsSection({ order, isStaff, onChanged }: PaymentsSectionProps) {
+export function PaymentsSection({ order, isStaff, isAdmin, onChanged }: PaymentsSectionProps) {
   const [notice, setNotice] = useState<string | null>(null)
   const canPay = order.status === 'awaiting_payment' || order.status === 'partially_paid'
+  // Payments are voided newest first. The newest one that still counts is the payment of the last
+  // invoice that is still valid (invoices come oldest first; the opening bill has no payment).
+  const latestPaymentId = order.invoices.findLast((invoice) => invoice.status === 'issued' && invoice.paymentId !== null)?.paymentId
+
+  function done(message: string) {
+    setNotice(message)
+    onChanged()
+  }
 
   return (
     <section aria-labelledby="payments-heading" className="rounded-xl border border-stone-200 bg-white p-5">
@@ -61,7 +72,23 @@ export function PaymentsSection({ order, isStaff, onChanged }: PaymentsSectionPr
               {payment.status === 'rejected' && payment.rejectReason && (
                 <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{id.payments.rejectedBecause(payment.rejectReason)}</p>
               )}
+              {payment.status === 'voided' && (
+                <div className="rounded-lg bg-stone-100 p-3 text-sm text-stone-700">
+                  <p>{id.payments.voidedNote}</p>
+                  {payment.voidedAt && <p className="text-stone-500">{id.payments.voidedAt(formatMoment(payment.voidedAt))}</p>}
+                  {payment.voidReason && <p className="text-stone-500">{id.payments.voidedBecause(payment.voidReason)}</p>}
+                </div>
+              )}
               {payment.hasProof ? <ProofViewer paymentId={payment.id} /> : <p className="text-sm text-stone-500">{id.payments.noProof}</p>}
+              {isAdmin && payment.status === 'settled' && (
+                <div>
+                  {payment.id === latestPaymentId ? (
+                    <VoidPaymentControl payment={payment} orderCode={order.code} onVoided={() => done(id.payments.void.done)} />
+                  ) : (
+                    <p className="text-sm text-stone-500">{id.payments.void.newestFirst}</p>
+                  )}
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -69,14 +96,7 @@ export function PaymentsSection({ order, isStaff, onChanged }: PaymentsSectionPr
 
       {canPay && (
         <div className="mt-4">
-          <ProofForm
-            order={order}
-            mode={isStaff ? 'staff' : 'customer'}
-            onDone={(message) => {
-              setNotice(message)
-              onChanged()
-            }}
-          />
+          <ProofForm order={order} mode={isStaff ? 'staff' : 'customer'} onDone={done} />
         </div>
       )}
     </section>

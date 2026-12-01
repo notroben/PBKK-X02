@@ -94,7 +94,9 @@ export interface InvoiceSummary {
   number: string
   issuedAt: string
   paymentId: string | null
-  /** True when this invoice is marked LUNAS: its payment cleared the balance. */
+  /** `void` once the payment it records was voided: the document is kept, but no longer counts. */
+  status: 'issued' | 'void'
+  /** True when this invoice is marked LUNAS: its payment cleared the balance. Never true for a void one. */
   paidInFull: boolean
 }
 

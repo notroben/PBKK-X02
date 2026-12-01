@@ -77,6 +77,7 @@ describe('Invoices (e2e)', () => {
           number: 'FM/2026/0001/01',
           issuedAt: '2026-11-03T05:00:00.000Z',
           paymentId: null,
+          status: 'issued',
           paidInFull: false,
         },
       ]);
@@ -102,6 +103,7 @@ describe('Invoices (e2e)', () => {
         number: 'FM/2026/0001/01',
         issuedAt: '2026-11-03T05:00:00.000Z',
         paymentId: null,
+        status: 'issued',
         paidInFull: false,
         orderId: order.id,
         orderCode: 'FM-2026-0001',

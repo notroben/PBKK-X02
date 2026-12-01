@@ -174,6 +174,7 @@ describe('Placing an order (e2e)', () => {
             number: 'FM/2026/0001/01',
             issuedAt: '2026-11-03T05:00:00.000Z',
             paymentId: null,
+            status: 'issued',
             paidInFull: false,
           },
         ],

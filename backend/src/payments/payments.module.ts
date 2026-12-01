@@ -4,6 +4,7 @@ import { AvailabilityModule } from '../availability/availability.module';
 import { FilesModule } from '../files/files.module';
 import { InvoicesModule } from '../invoices/invoices.module';
 import { MailModule } from '../mail/mail.module';
+import { AdminPaymentsController } from './admin-payments.controller';
 import { Payment } from './payment.entity';
 import { PaymentSettlement } from './payment-settlement';
 import { PaymentsController } from './payments.controller';
@@ -23,7 +24,11 @@ import { StaffPaymentsController } from './staff-payments.controller';
     InvoicesModule,
     MailModule,
   ],
-  controllers: [PaymentsController, StaffPaymentsController],
+  controllers: [
+    PaymentsController,
+    StaffPaymentsController,
+    AdminPaymentsController,
+  ],
   providers: [PaymentsService, PaymentSettlement],
 })
 export class PaymentsModule {}

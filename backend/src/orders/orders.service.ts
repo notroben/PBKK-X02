@@ -46,6 +46,7 @@ import {
   OrderSummaryDto,
   StaffOrderSummaryDto,
 } from './dto/order-responses.dto';
+import { UserRole } from '../users/user.entity';
 import { assertCanSee } from './order-access';
 import { formatOrderCode } from './order-code';
 import { OrderItem } from './order-item.entity';
@@ -223,6 +224,7 @@ export class OrdersService {
       order,
       await this.invoices.forOrder(order.id),
       payments,
+      { isStaff: user.role !== UserRole.Customer },
     );
   }
 

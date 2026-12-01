@@ -78,7 +78,7 @@ until those rows are deleted by hand.
 | Register and log in | http://localhost:5173/daftar · /masuk | anyone |
 | **Booking wizard**: package and add-ons, city and date, payment and contact, review. The price shown is always the server's | http://localhost:5173/pesan | a customer |
 | My orders: filter by status and event date, find by part of the code, pages | http://localhost:5173/pesanan | a customer |
-| One order: a "how to pay" box right after placing it, **the payments with an upload form for the proof**, a cancel button while nothing is paid, and its invoices (one for each payment, the last marked LUNAS), ready to print or save as PDF | http://localhost:5173/pesanan/… · /faktur/… | the customer whose it is, and staff |
+| One order: a "how to pay" box right after placing it, **the payments with an upload form for the proof** (an admin can also void a payment recorded in error), a cancel button while nothing is paid, and its invoices (one for each payment, the last marked LUNAS), ready to print or save as PDF | http://localhost:5173/pesanan/… · /faktur/… | the customer whose it is, and staff |
 | Every order: search by code, name or WhatsApp number; filter by status, city, event dates and "not yet paid"; sort; pages | http://localhost:5173/staf | operator or admin |
 | **Verification queue**: the proofs customers uploaded, to view, approve or reject (with a reason). Approving one that reaches the deposit locks the date | http://localhost:5173/staf/pembayaran | operator or admin |
 
@@ -94,6 +94,20 @@ proof and press **Setujui**. The payment counts, the order becomes *Dibayar seba
 events a day). Try the race yourself: place two orders for the same day as two customers, upload a proof for each, and approve both: the
 second approval is refused (`DATE_TAKEN`) and nothing about that order changes. Pay the rest and the last invoice is marked **LUNAS**.
 
+**Voiding a payment.** Log in as `admin@fotompel.test`, open an order that has an accepted payment and press **Batalkan pembayaran ini**
+on the newest one, with a reason. The money no longer counts, that payment's invoice is stamped **BATAL**, and the date is released if
+less than the deposit is left. Operators are refused (`403`). Payments are voided newest first, so every invoice that stays valid is true.
+
+**Expiry.** An order with nothing paid and no proof waiting expires `ORDER_VALID_HOURS` (48) after it was placed; the API checks every
+minute and emails the customer. To see it without waiting, move one order's deadline into the past (change the order code), then wait a
+minute:
+
+```bash
+docker compose exec db psql -U fotompel -d fotompel -c "UPDATE orders SET expires_at = now() - interval '1 minute' WHERE code = 'FM-2026-0001'"
+```
+
+The first time the API starts after this was added, any older unpaid orders in your database expire within a minute.
+
 In the calendar, 25 December and 1 January are full (the seed closes them). Tomorrow is the first date that can be booked
 (`MIN_LEAD_DAYS` in `backend/.env.example`). **Placing an order does not take a date**: a day only turns *sebagian* (partly
 taken) or *penuh* once a verified payment takes one of its places. The booking, payment and
@@ -101,7 +115,7 @@ mail settings (`DP_MINIMUM`, `BALANCE_DUE_DAYS`, `ORDER_VALID_HOURS`, `MAX_PENDI
 `SMTP_*`, `APP_URL`) all have defaults, so an existing `.env` keeps working; they are listed in `backend/.env.example`. The company and
 bank details on invoices are fictional. Uploaded proofs are kept in `backend/storage/private/` (git-ignored, and never served as static
 files): a proof leaves the server only through `GET /payments/:id/proof`, for the order's owner and for staff. Updating from an earlier
-phase? Run `pnpm migration:run` first: Phase 5 adds the `payments` and `files` tables.
+version? Run `pnpm migration:run` first: Phase 5 added the `payments` and `files` tables, and voiding and expiry added columns to them.
 
 ## Test it
 

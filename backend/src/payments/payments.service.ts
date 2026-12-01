@@ -26,6 +26,7 @@ import type { StoredFile } from '../files/stored-file.entity';
 import { Location } from '../locations/location.entity';
 import { OutboxService } from '../mail/outbox.service';
 import { assertCanSee } from '../orders/order-access';
+import { extendedDeadline } from '../orders/order-deadline';
 import { searchWords } from '../orders/order-search';
 import { Order, OrderStatus } from '../orders/order.entity';
 import { invalidDateRange, orderNotFound } from '../orders/orders.errors';
@@ -34,6 +35,7 @@ import type {
   RecordPaymentDto,
   RejectPaymentDto,
   SubmitProofDto,
+  VoidPaymentDto,
 } from './dto/payment-requests.dto';
 import type { StaffPaymentsQueryDto } from './dto/payment-queries.dto';
 import { PaymentDto, StaffPaymentDto } from './dto/payment-responses.dto';
@@ -70,12 +72,14 @@ export interface ProofFile {
 /**
  * Payments: a customer's proof, and what staff do with it. Everything that changes an order's
  * money or a payment's state happens inside one transaction that first **locks the order's row**
- * (`SELECT … FOR UPDATE`), so submitting, approving, rejecting and cancelling take turns. The date
- * lock itself, and the rules that make a payment count, live in `PaymentSettlement`.
+ * (`SELECT … FOR UPDATE`), so submitting, approving, rejecting, voiding, cancelling and expiring
+ * take turns. The date lock itself, and the rules that make a payment count (or stop counting),
+ * live in `PaymentSettlement`.
  */
 @Injectable()
 export class PaymentsService {
   private readonly maxPendingProofs: number;
+  private readonly orderValidHours: number;
   private readonly appUrl: string;
 
   constructor(
@@ -90,6 +94,7 @@ export class PaymentsService {
     this.maxPendingProofs = config.get('MAX_PENDING_PROOFS_PER_ORDER', {
       infer: true,
     });
+    this.orderValidHours = config.get('ORDER_VALID_HOURS', { infer: true });
     this.appUrl = config.get('APP_URL', { infer: true });
   }
 
@@ -224,6 +229,16 @@ export class PaymentsService {
       payment.rejectReason = request.reason;
       await manager.save(payment);
 
+      // The customer is invited to send another proof, so an unpaid order must not lapse under them.
+      if (order.status === OrderStatus.AwaitingPayment) {
+        order.expiresAt = extendedDeadline(
+          order.expiresAt,
+          this.clock.now(),
+          this.orderValidHours,
+        );
+        await manager.save(order);
+      }
+
       const customer = await manager.findOneByOrFail(User, {
         id: order.userId,
       });
@@ -243,6 +258,29 @@ export class PaymentsService {
     });
     return this.staffView(paymentId);
   }
+
+  // ---- the admin --------------------------------------------------------------------------------
+
+  /** An admin takes back an accepted payment that was recorded in error (`PaymentSettlement.reverse`). */
+  async voidPayment(
+    admin: AuthenticatedUser,
+    paymentId: string,
+    request: VoidPaymentDto,
+  ): Promise<StaffPaymentDto> {
+    await this.dataSource.transaction(async (manager) => {
+      const { order, payment } = await this.lockPayment(manager, paymentId);
+      await this.settlement.reverse(
+        manager,
+        order,
+        payment,
+        admin,
+        request.reason,
+      );
+    });
+    return this.staffView(paymentId);
+  }
+
+  // ---- the lists --------------------------------------------------------------------------------
 
   /** The verification queue: payments waiting for a decision (or, with `status`, the ones already decided). */
   async queue(
@@ -340,11 +378,10 @@ export class PaymentsService {
   }
 
   /**
-   * Finds a payment, locks its order, and reads the payment *again* under the lock, so that two
-   * staff pressing "approve" at once cannot both act on a payment that was pending a moment ago:
-   * the second one waits for the first to finish, sees it decided, and is refused.
+   * Finds a payment, locks its order, and reads the payment *again* under the lock, so that what is
+   * returned is how things are now: nobody can change them until this transaction ends.
    */
-  private async lockPending(
+  private async lockPayment(
     manager: EntityManager,
     paymentId: string,
   ): Promise<{ order: Order; payment: Payment }> {
@@ -352,8 +389,22 @@ export class PaymentsService {
     if (!found) throw paymentNotFound();
     const order = await this.lockOrder(manager, found.orderId);
     const payment = await manager.findOneByOrFail(Payment, { id: paymentId });
-    if (payment.status !== PaymentStatus.Pending) throw paymentNotPending();
     return { order, payment };
+  }
+
+  /**
+   * The same, for a payment that still has to be decided. Two staff pressing "approve" at once
+   * cannot both act on it: the second waits for the first to finish, sees it decided, and is refused.
+   */
+  private async lockPending(
+    manager: EntityManager,
+    paymentId: string,
+  ): Promise<{ order: Order; payment: Payment }> {
+    const locked = await this.lockPayment(manager, paymentId);
+    if (locked.payment.status !== PaymentStatus.Pending) {
+      throw paymentNotPending();
+    }
+    return locked;
   }
 
   private assertPayable(order: Order): void {

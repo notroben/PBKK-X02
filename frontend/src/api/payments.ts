@@ -5,13 +5,14 @@ import type { Paginated } from './types.ts'
 
 /** Payment proofs and what staff decide about them (TECHNICAL_DESIGN.md §5.4, §7.2). */
 
-export type PaymentStatus = 'pending' | 'settled' | 'rejected'
+/** `voided`: accepted once, then taken back by an admin because it was recorded in error. */
+export type PaymentStatus = 'pending' | 'settled' | 'rejected' | 'voided'
 export type PaymentMethod = 'bank_transfer' | 'cash' | 'other'
 
-export const PAYMENT_STATUSES: readonly PaymentStatus[] = ['pending', 'settled', 'rejected']
+export const PAYMENT_STATUSES: readonly PaymentStatus[] = ['pending', 'settled', 'rejected', 'voided']
 export const PAYMENT_METHODS: readonly PaymentMethod[] = ['bank_transfer', 'cash', 'other']
 
-/** One payment of an order: a proof waiting for staff, an accepted payment, or a rejected one. */
+/** One payment of an order: a proof waiting for staff, an accepted payment, a rejected one or a voided one. */
 export interface Payment {
   id: string
   amount: number
@@ -24,6 +25,10 @@ export interface Payment {
   rejectReason: string | null
   submittedAt: string
   reviewedAt: string | null
+  /** When an admin voided it; `null` otherwise. */
+  voidedAt: string | null
+  /** Why it was voided. Only staff are told: a customer always gets `null`. */
+  voidReason: string | null
 }
 
 /** A payment in the verification queue, with the order it is for. */
@@ -82,6 +87,11 @@ export function approvePayment(paymentId: string): Promise<StaffPayment> {
 
 export function rejectPayment(paymentId: string, reason: string): Promise<StaffPayment> {
   return request(`/staff/payments/${encodeURIComponent(paymentId)}/reject`, { method: 'POST', body: { reason } })
+}
+
+/** An admin takes back an accepted payment that was recorded in error. Operators get `403`. */
+export function voidPayment(paymentId: string, reason: string): Promise<StaffPayment> {
+  return request(`/admin/payments/${encodeURIComponent(paymentId)}/void`, { method: 'POST', body: { reason } })
 }
 
 export type PaymentSort = 'oldest' | 'newest'

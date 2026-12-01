@@ -9,6 +9,7 @@ export const EMAIL_TEMPLATES = [
   'proof-submitted',
   'payment-approved',
   'payment-rejected',
+  'order-expired',
 ] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
@@ -46,6 +47,18 @@ export interface EmailPayloads {
     amount: number;
     paidOn: string;
     reason: string;
+  };
+  /** To the customer when an unpaid order lapses at its deadline. */
+  'order-expired': {
+    orderUrl: string;
+    /** Where a new order is placed. */
+    bookingUrl: string;
+    orderCode: string;
+    customerName: string;
+    eventDate: string;
+    city: string;
+    /** The deadline that passed, ISO 8601. */
+    expiredAt: string;
   };
   'order-created': {
     /** Where the customer can open the order in the web app. */

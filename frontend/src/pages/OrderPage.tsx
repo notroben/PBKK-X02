@@ -83,6 +83,7 @@ export function OrderPage() {
   const location = useLocation()
   const { user } = useAuth()
   const isStaff = user !== null && user.role !== 'customer'
+  const isAdmin = user?.role === 'admin'
   const justPlaced = (location.state as { placed?: boolean } | null)?.placed === true
 
   const order = useAsync((signal) => getOrder(orderId, signal), orderId)
@@ -141,6 +142,21 @@ export function OrderPage() {
       <p className="-mt-3 text-sm text-stone-500">{id.orders.placedAt(formatMoment(detail.createdAt))}</p>
 
       {problem && <Alert>{problem}</Alert>}
+
+      {detail.status === 'expired' && (
+        <div role="note" className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
+          {isStaff ? (
+            <p>{id.orders.expiredForStaff(formatMoment(detail.expiresAt))}</p>
+          ) : (
+            <>
+              <p>{id.orders.expiredForCustomer(formatMoment(detail.expiresAt))}</p>
+              <p className="mt-2">
+                <TextLink to="/katalog">{id.orders.bookAgain}</TextLink>
+              </p>
+            </>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-6 md:grid-cols-2">
         <section aria-labelledby="event-heading" className="rounded-xl border border-stone-200 bg-white p-5">
@@ -231,7 +247,7 @@ export function OrderPage() {
         </dl>
       </section>
 
-      <PaymentsSection order={detail} isStaff={isStaff} onChanged={order.reload} />
+      <PaymentsSection order={detail} isStaff={isStaff} isAdmin={isAdmin} onChanged={order.reload} />
 
       <section aria-labelledby="invoices-heading" className="rounded-xl border border-stone-200 bg-white p-5">
         <h2 id="invoices-heading" className="text-lg font-bold">
@@ -241,9 +257,14 @@ export function OrderPage() {
           {detail.invoices.map((invoice) => (
             <li key={invoice.id} className="flex items-center justify-between gap-4 py-2">
               <span>
-                <span className="font-mono font-semibold">{invoice.number}</span>
+                <span className={`font-mono font-semibold ${invoice.status === 'void' ? 'text-stone-400 line-through' : ''}`}>
+                  {invoice.number}
+                </span>
                 <span className="ml-2 text-sm text-stone-500">{formatMoment(invoice.issuedAt)}</span>
                 {invoice.paidInFull && <span className="ml-2 rounded border border-accent px-1.5 text-xs font-bold text-accent">{id.invoice.paid}</span>}
+                {invoice.status === 'void' && (
+                  <span className="ml-2 rounded border border-red-700 px-1.5 text-xs font-bold text-red-700">{id.invoice.voidStamp}</span>
+                )}
               </span>
               <TextLink to={`/faktur/${invoice.id}`}>{id.orders.openInvoice}</TextLink>
             </li>
@@ -265,7 +286,8 @@ export function OrderPage() {
               {cancelling ? id.orders.cancelling : id.orders.cancel}
             </Button>
           ) : (
-            detail.status !== 'cancelled' && (
+            detail.status !== 'cancelled' &&
+            detail.status !== 'expired' && (
               <p className="text-sm text-stone-500">{proofWaiting ? id.orders.cancelProofWaiting : id.orders.cancelOnlyUnpaid}</p>
             )
           )}

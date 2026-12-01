@@ -22,7 +22,7 @@ export class PaymentDto {
   @ApiProperty({
     enum: PaymentStatus,
     description:
-      '`pending`: waiting for staff. `settled`: accepted, counted in what the order has paid. `rejected`: not accepted, with a reason.',
+      '`pending`: waiting for staff. `settled`: accepted, counted in what the order has paid. `rejected`: not accepted, with a reason. `voided`: accepted once, then taken back by an admin; no longer counted.',
   })
   status: PaymentStatus;
 
@@ -56,7 +56,24 @@ export class PaymentDto {
   })
   reviewedAt: string | null;
 
-  static from(payment: Payment): PaymentDto {
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'When an admin voided it. Only a voided payment has one.',
+  })
+  voidedAt: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Why it was voided. Sent to staff only: a customer always gets `null`.',
+  })
+  voidReason: string | null;
+
+  /** Pass `forStaff` to include what only the team may read. Left out, the safe answer. */
+  static from(payment: Payment, { forStaff = false } = {}): PaymentDto {
     const dto = new PaymentDto();
     dto.id = payment.id;
     dto.amount = payment.amount;
@@ -67,6 +84,8 @@ export class PaymentDto {
     dto.rejectReason = payment.rejectReason;
     dto.submittedAt = payment.createdAt.toISOString();
     dto.reviewedAt = payment.reviewedAt?.toISOString() ?? null;
+    dto.voidedAt = payment.voidedAt?.toISOString() ?? null;
+    dto.voidReason = forStaff ? payment.voidReason : null;
     return dto;
   }
 }
@@ -119,7 +138,7 @@ export class StaffPaymentDto extends PaymentDto {
     payment: Payment & { order: Order & { location: Location } },
   ): StaffPaymentDto {
     const dto = new StaffPaymentDto();
-    Object.assign(dto, PaymentDto.from(payment));
+    Object.assign(dto, PaymentDto.from(payment, { forStaff: true }));
     const { order } = payment;
     dto.order = {
       id: order.id,

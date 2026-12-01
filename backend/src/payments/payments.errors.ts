@@ -37,6 +37,22 @@ export const paymentNotPending = () =>
     HttpStatus.CONFLICT,
   );
 
+/** Only money that was counted can be taken back: a pending proof is rejected instead. */
+export const paymentNotSettled = () =>
+  new AppException(
+    'PAYMENT_NOT_SETTLED',
+    'Only an accepted payment can be voided',
+    HttpStatus.CONFLICT,
+  );
+
+/** Payments are voided newest first, so that every invoice that stays valid is still true. */
+export const paymentNotLatest = () =>
+  new AppException(
+    'PAYMENT_NOT_LATEST',
+    'A newer payment of this order must be voided first',
+    HttpStatus.CONFLICT,
+  );
+
 export const amountExceedsBalance = (balance: number) =>
   new AppException(
     'AMOUNT_EXCEEDS_BALANCE',

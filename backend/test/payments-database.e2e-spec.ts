@@ -166,6 +166,54 @@ describe('What the database refuses about payments, files and invoices (e2e)', (
       });
     });
 
+    describe('who, when and why are written exactly when a payment is voided', () => {
+      /** A voided payment as the application writes it. Each test takes one thing away. */
+      const voided = (columns: Record<string, unknown> = {}) =>
+        insertPayment({
+          status: 'voided',
+          reviewed_at: new Date(),
+          reviewed_by: staff.id,
+          voided_at: new Date(),
+          voided_by: staff.id,
+          void_reason: 'salah catat',
+          ...columns,
+        });
+
+      it('a voided payment with all three is accepted', async () => {
+        await expect(voided()).resolves.toEqual(expect.any(String));
+      });
+
+      it('a voided payment with no time of voiding is refused', async () => {
+        await expect(
+          voided({ voided_at: null, voided_by: null, void_reason: null }),
+        ).rejects.toThrow('payments_voided_chk');
+      });
+
+      it('a payment that is not voided cannot carry a time of voiding', async () => {
+        await expect(voided({ status: 'settled' })).rejects.toThrow(
+          'payments_voided_chk',
+        );
+      });
+
+      it('a voider is written exactly with the time', async () => {
+        await expect(voided({ voided_by: null })).rejects.toThrow(
+          'payments_voider_chk',
+        );
+      });
+
+      it('a reason is written exactly with the time', async () => {
+        await expect(voided({ void_reason: null })).rejects.toThrow(
+          'payments_void_reason_chk',
+        );
+      });
+
+      it('the voider must be someone who exists', async () => {
+        await expect(
+          voided({ voided_by: '00000000-0000-4000-8000-000000000000' }),
+        ).rejects.toThrow('foreign key');
+      });
+    });
+
     describe('its links', () => {
       it('it must be for an order that exists', async () => {
         await expect(
@@ -259,6 +307,27 @@ describe('What the database refuses about payments, files and invoices (e2e)', (
         Object.values(row),
       );
     };
+
+    it('a new invoice is issued, not void', async () => {
+      await invoice({ seq: 1 });
+
+      const [row] = await dataSource.query<{ status: string }[]>(
+        `SELECT status FROM invoices`,
+      );
+      expect(row.status).toBe('issued');
+    });
+
+    it('a void invoice needs a reason, and only a void one has one', async () => {
+      await expect(invoice({ seq: 1, status: 'void' })).rejects.toThrow(
+        'invoices_void_chk',
+      );
+      await expect(
+        invoice({ seq: 1, void_reason: 'tanpa status' }),
+      ).rejects.toThrow('invoices_void_chk');
+      await expect(
+        invoice({ seq: 1, status: 'void', void_reason: 'salah' }),
+      ).resolves.toBeDefined();
+    });
 
     it('a payment has at most one invoice', async () => {
       const payment = await insertPayment({

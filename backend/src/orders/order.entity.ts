@@ -19,12 +19,14 @@ import { OrderItem } from './order-item.entity';
 export const ORDER_CODE_UNIQUE = 'orders_code_uq';
 /** The index the calendar counts through: the orders that hold a day, by city and date (design §4.4). */
 export const ORDER_SLOT_INDEX = 'orders_slot_idx';
+/** The index the expiry sweep reads: orders still waiting for their first payment, by deadline. */
+export const ORDER_EXPIRY_INDEX = 'orders_expiry_idx';
 
 /**
  * Where an order is in its life (design §5.3). All five exist in the database, since they are the
  * vocabulary of the state machine. An order is placed `awaiting_payment`; verified payments move it
  * to `partially_paid` and `paid` (`deriveStatus`); a customer can `cancel` it while nothing is paid.
- * `expired` waits for the expiry job, a later and optional feature.
+ * One that is still unpaid when its deadline passes becomes `expired` (`OrderExpiryService`).
  */
 export enum OrderStatus {
   AwaitingPayment = 'awaiting_payment',
@@ -50,6 +52,10 @@ export enum OrderStatus {
 // the orders that do hold one, so the index holds only those.
 @Index(ORDER_SLOT_INDEX, ['locationId', 'eventDate'], {
   where: '"holds_date" = true',
+})
+// The expiry sweep looks every minute for the few orders that are overdue among all of them.
+@Index(ORDER_EXPIRY_INDEX, ['expiresAt'], {
+  where: `"status" = 'awaiting_payment' AND "holds_date" = false`,
 })
 @Check('orders_total_chk', '"total" >= 0')
 @Check('orders_dp_required_chk', '"dp_required" BETWEEN 0 AND "total"')
@@ -160,7 +166,10 @@ export class Order {
   @Column({ type: 'date', nullable: true })
   balanceDueBy: string | null;
 
-  /** When the unpaid order lapses. Nothing enforces it until the expiry job (a Should story). */
+  /**
+   * When the order lapses if nothing has been paid on it. Set when it is placed, and moved later
+   * when a staff decision leaves it unpaid again (a rejected proof, a voided payment).
+   */
   @Column({ type: 'timestamptz' })
   expiresAt: Date;
 

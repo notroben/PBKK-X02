@@ -317,7 +317,7 @@ export class OrderDetailDto {
   @ApiProperty({
     type: [PaymentDto],
     description:
-      'Every payment of the order, oldest first: proofs waiting for staff, accepted payments and rejected ones.',
+      'Every payment of the order, oldest first: proofs waiting for staff, and accepted, rejected and voided payments.',
   })
   payments: PaymentDto[];
 
@@ -325,6 +325,7 @@ export class OrderDetailDto {
     order: Order & { location: Location; items: OrderItem[]; user: User },
     invoices: Invoice[],
     payments: Payment[],
+    viewer: { isStaff: boolean },
   ): OrderDetailDto {
     const dto = new OrderDetailDto();
     dto.id = order.id;
@@ -364,7 +365,9 @@ export class OrderDetailDto {
     dto.cancelledAt = order.cancelledAt?.toISOString() ?? null;
     dto.cancelReason = order.cancelReason;
     dto.invoices = invoices.map((invoice) => InvoiceSummaryDto.from(invoice));
-    dto.payments = payments.map((payment) => PaymentDto.from(payment));
+    dto.payments = payments.map((payment) =>
+      PaymentDto.from(payment, { forStaff: viewer.isStaff }),
+    );
     return dto;
   }
 }

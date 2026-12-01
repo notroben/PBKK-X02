@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import type { InvoiceSnapshot } from '../invoice-snapshot';
-import type { Invoice } from '../invoice.entity';
+import { type Invoice, InvoiceStatus } from '../invoice.entity';
 
 /** An invoice in a list: enough to show a link. */
 export class InvoiceSummaryDto {
@@ -26,8 +26,15 @@ export class InvoiceSummaryDto {
   paymentId: string | null;
 
   @ApiProperty({
+    enum: InvoiceStatus,
     description:
-      'True when this invoice is marked LUNAS: its payment cleared the balance.',
+      '`void` once the payment it records was voided. The document is unchanged, but no longer counts.',
+  })
+  status: InvoiceStatus;
+
+  @ApiProperty({
+    description:
+      'True when this invoice is marked LUNAS: its payment cleared the balance. Never true for a void one.',
   })
   paidInFull: boolean;
 
@@ -38,7 +45,10 @@ export class InvoiceSummaryDto {
     dto.number = invoice.number;
     dto.issuedAt = invoice.issuedAt.toISOString();
     dto.paymentId = invoice.paymentId;
-    dto.paidInFull = invoice.snapshot.settlement?.paidInFull ?? false;
+    dto.status = invoice.status;
+    dto.paidInFull =
+      invoice.status === InvoiceStatus.Issued &&
+      (invoice.snapshot.settlement?.paidInFull ?? false);
     return dto;
   }
 }

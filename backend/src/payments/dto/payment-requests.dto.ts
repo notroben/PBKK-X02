@@ -53,6 +53,20 @@ export class RecordPaymentDto extends SubmitProofDto {
   method: PaymentMethod = PaymentMethod.BankTransfer;
 }
 
+export class VoidPaymentDto {
+  @ApiProperty({
+    maxLength: 300,
+    example: 'Uang ini sebenarnya untuk pesanan lain.',
+    description:
+      'Why the payment is taken back. For the team: the customer is not shown it.',
+  })
+  @CleanText()
+  @IsString()
+  @MinLength(3)
+  @MaxLength(300)
+  reason: string;
+}
+
 export class RejectPaymentDto {
   @ApiProperty({
     maxLength: 300,

@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { type EntityManager, Repository } from 'typeorm';
+import { type EntityManager, MoreThan, Repository } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/auth.types';
 import { Clock } from '../common/clock/clock';
 import { AppException } from '../common/exceptions/app.exception';
@@ -14,7 +14,7 @@ import type { Payment } from '../payments/payment.entity';
 import type { Quote } from '../pricing/quote';
 import { invoiceNumber } from './invoice-number';
 import type { InvoicedPayment, InvoiceSnapshot } from './invoice-snapshot';
-import { Invoice } from './invoice.entity';
+import { Invoice, InvoiceStatus } from './invoice.entity';
 
 const invoiceNotFound = () =>
   new AppException(
@@ -156,6 +156,38 @@ export class InvoicesService {
         snapshot,
         issuedAt,
       }),
+    );
+  }
+
+  /**
+   * Whether the order has a newer invoice, still valid, than the one of this payment. Call it with
+   * the order locked, as everything that issues or voids an invoice of that order does.
+   */
+  async hasNewerValidInvoice(
+    manager: EntityManager,
+    paymentId: string,
+  ): Promise<boolean> {
+    const invoice = await manager.findOneByOrFail(Invoice, { paymentId });
+    return manager.existsBy(Invoice, {
+      orderId: invoice.orderId,
+      status: InvoiceStatus.Issued,
+      seq: MoreThan(invoice.seq),
+    });
+  }
+
+  /**
+   * Marks the invoice of a voided payment `void`, in the transaction that voids the payment. What
+   * the invoice says is not touched, and its number is never given to another one.
+   */
+  async voidForPayment(
+    manager: EntityManager,
+    paymentId: string,
+    reason: string,
+  ): Promise<void> {
+    await manager.update(
+      Invoice,
+      { paymentId },
+      { status: InvoiceStatus.Void, voidReason: reason },
     );
   }
 

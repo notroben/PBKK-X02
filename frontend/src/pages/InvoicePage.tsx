@@ -33,6 +33,8 @@ export function InvoicePage() {
 
   const { snapshot } = invoice.data
   const { settlement } = snapshot
+  // The document itself is never edited. A voided one is shown as it was, under a stamp that says so.
+  const isVoid = invoice.data.status === 'void'
 
   return (
     <article className="mx-auto max-w-3xl">
@@ -44,6 +46,12 @@ export function InvoicePage() {
       </div>
 
       <div className="rounded-xl border border-stone-200 bg-white p-8 print:rounded-none print:border-0 print:p-0">
+        {isVoid && (
+          <div role="note" className="mb-6 flex flex-wrap items-center gap-4 rounded-lg border-4 border-red-700 p-4 text-red-700">
+            <span className="text-3xl font-extrabold tracking-widest">{id.invoice.voidStamp}</span>
+            <span className="font-medium">{id.invoice.voidNote}</span>
+          </div>
+        )}
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-200 pb-6">
           <div>
             <h1 className="text-3xl font-bold tracking-tight">{id.invoice.title}</h1>
@@ -123,7 +131,7 @@ export function InvoicePage() {
               <h2 id="received-heading" className="font-semibold">
                 {id.invoice.received}
               </h2>
-              {settlement.paidInFull && (
+              {settlement.paidInFull && !isVoid && (
                 <span className="rounded-md border-4 border-accent px-4 py-1 text-2xl font-extrabold tracking-widest text-accent">
                   {id.invoice.paid}
                 </span>
@@ -167,7 +175,7 @@ export function InvoicePage() {
                 </ul>
               </div>
             )}
-            {settlement.paidInFull && <p className="mt-3 text-sm text-stone-600">{id.invoice.paidInFull}</p>}
+            {settlement.paidInFull && !isVoid && <p className="mt-3 text-sm text-stone-600">{id.invoice.paidInFull}</p>}
           </section>
         )}
 

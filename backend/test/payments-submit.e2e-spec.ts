@@ -86,6 +86,8 @@ describe('Submitting a proof of payment (e2e)', () => {
         rejectReason: null,
         submittedAt: '2026-11-03T05:00:00.000Z',
         reviewedAt: null,
+        voidedAt: null,
+        voidReason: null,
       });
     });
 
