@@ -16,13 +16,15 @@ run it). This file holds only what an agent needs to work safely and quickly, an
   has the full checklist). It reads code excerpts straight from this repo by line number, so *editing an old file moves lines
   in earlier chapters*. After any code change run `node check-anchors.mjs` there (`node shift-anchors.mjs <chapter>` fixes excerpts whose code only moved), and after each phase add the new phase's
   chapters and refresh the status text (end of its README), then rebuild with `build.ps1`. Do it in the same turn as the
-  design-doc update.
+  design-doc update. Its **Part V** (Indonesian, `chapters/v1…v5`) is the video guide the author reads first: after a phase,
+  check its demo script (screens, labels, accounts) and its concept chapter still match the app. It names files and functions,
+  never line numbers.
 
 ## Working rules
 
 - **Do not commit or push unless asked.** End a phase with a report and a one-line conventional-commit message
   (`feat: phase N ...`). If asked to commit, end the message with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
-- The author must be able to explain every line (design R2): prefer plain, readable code over clever code, and comment *why*.
+- The author must understand the concepts well enough to explain them in the video (design R2; the professor said on 2026-11-24 that every line need not be explained, only what needs explaining, with real understanding). Prefer plain, readable code over clever code, and comment *why*.
 - Do not reuse anything from PhotoJo (`D:\Projects\PhotoJo\...`): no code, client data, bank details, copy or `.env`.
   Never touch PhotoJo's Supabase project. **One exception, by the author's own instruction (2026-11-16, design O22):** the demo
   catalogue (`seed-catalogue.ts`) follows PhotoJo's *public* service page, https://www.photojo.id/service: service names, tiers,
