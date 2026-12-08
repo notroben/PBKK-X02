@@ -113,20 +113,20 @@ export function ProofForm({ order, mode, onDone }: ProofFormProps) {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField
-          label={id.payments.upload.amount}
+          label={text.amount}
           name="amount"
           inputMode="numeric"
           autoComplete="off"
           value={amount}
           error={problems.fields.amount}
-          hint={id.payments.upload.amountHint(formatRupiah(order.payment.balance))}
+          hint={text.amountHint(formatRupiah(order.payment.balance))}
           onChange={(event) => {
             setAmount(event.target.value)
             setProblems((current) => withoutField(current, 'amount'))
           }}
         />
         <TextField
-          label={id.payments.upload.paidOn}
+          label={text.paidOn}
           name="paidOn"
           type="date"
           max={todayInJakarta()}
@@ -154,7 +154,7 @@ export function ProofForm({ order, mode, onDone }: ProofFormProps) {
         )}
         <FieldFrame
           controlId={fileId}
-          label={isStaff ? id.payments.record.file : id.payments.upload.file}
+          label={text.file}
           error={fileProblem ?? undefined}
           hint={id.payments.upload.fileHint}
         >

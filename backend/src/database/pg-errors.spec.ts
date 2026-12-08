@@ -1,5 +1,9 @@
 import { QueryFailedError } from 'typeorm';
-import { isForeignKeyViolation, isUniqueViolation } from './pg-errors';
+import {
+  isForeignKeyViolation,
+  isUniqueViolation,
+  isUnreadableText,
+} from './pg-errors';
 
 function queryFailed(driverError: object): QueryFailedError {
   return new QueryFailedError('INSERT ...', [], driverError as Error);
@@ -29,6 +33,18 @@ describe('isUniqueViolation', () => {
     expect(isUniqueViolation(new Error('boom'))).toBe(false);
     expect(isUniqueViolation(undefined)).toBe(false);
     expect(isUniqueViolation({ code: '23505' })).toBe(false);
+  });
+});
+
+describe('isUnreadableText', () => {
+  it.each(['22021', '22P05'])('recognises error %s', (code) => {
+    expect(isUnreadableText(queryFailed({ code }))).toBe(true);
+  });
+
+  it('ignores other errors', () => {
+    expect(isUnreadableText(queryFailed({ code: '23505' }))).toBe(false);
+    expect(isUnreadableText(queryFailed({}))).toBe(false);
+    expect(isUnreadableText({ code: '22021' })).toBe(false);
   });
 });
 

@@ -397,6 +397,9 @@ export const id = {
     record: {
       title: 'Catat pembayaran',
       lead: 'Untuk uang yang kamu terima langsung (tunai, atau transfer yang terlihat di mutasi). Langsung dihitung, tanpa menunggu persetujuan.',
+      amount: 'Jumlah yang diterima (Rp)',
+      amountHint: (balance: string) => `Sisa pembayaran: ${balance}. Boleh sebagian.`,
+      paidOn: 'Tanggal uang diterima',
       method: 'Cara bayar',
       file: 'Bukti (boleh dikosongkan)',
       submit: 'Catat pembayaran',
@@ -470,6 +473,8 @@ export const id = {
       status: 'Status',
     },
     detailBack: '← Daftar pesanan',
+    dateLocked: 'Tanggal acara sudah terkunci untuk pesanan ini.',
+    dateNotLocked: 'Tanggal acara belum terkunci. Terkunci setelah DP diverifikasi.',
   },
   admin: {
     title: 'Kelola katalog',

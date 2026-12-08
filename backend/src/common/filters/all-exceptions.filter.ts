@@ -7,7 +7,8 @@ import {
   Logger,
 } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
-import { AppException } from '../exceptions/app.exception';
+import { isUnreadableText } from '../../database/pg-errors';
+import { AppException, malformedInput } from '../exceptions/app.exception';
 
 /** The JSON body of every error the API returns. */
 export interface ErrorResponseBody {
@@ -105,6 +106,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
   }
 
   private describe(exception: unknown): DescribedError {
+    // The database refused a value the client sent: their mistake, not a failure of ours.
+    if (isUnreadableText(exception)) return this.describe(malformedInput());
     if (exception instanceof AppException) {
       return {
         statusCode: exception.getStatus(),

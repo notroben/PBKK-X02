@@ -1,8 +1,10 @@
 # FotoMpel
 
 Event-service booking platform: customers book a photobooth (or video booth) for a date and a city,
-pay a deposit or in full, and receive numbered invoices; staff verify payments and run the calendar.
-Final Project (X02) for *Pemrograman Berbasis Kerangka Kerja*.
+pay a deposit or in full, and receive numbered invoices; staff verify payments, and an admin runs the catalogue.
+The hard part is that a date is scarce: when a verified payment locks a day, two bookings can never take the same last place.
+
+Final Project (X02) for *Pemrograman Berbasis Kerangka Kerja*, by Ahmad Muqorrobin (5025231254).
 
 - **Backend:** NestJS 11, TypeScript, PostgreSQL (TypeORM), tested with Jest and Supertest
 - **Frontend:** React, Vite, Tailwind CSS (the UI is in Bahasa Indonesia)
@@ -11,8 +13,9 @@ Final Project (X02) for *Pemrograman Berbasis Kerangka Kerja*.
 ## Prerequisites
 
 - Node.js 22 or newer
-- pnpm 12 (the version pinned in each `package.json`)
-- Docker Desktop
+- pnpm 12 (the version pinned in each `package.json`; `corepack enable` picks it up)
+- Docker Desktop (running)
+- Free ports: 3000, 5173, 5433, 5434, 1025 and 8025
 
 ## Run it
 
@@ -64,9 +67,7 @@ To try the API by hand, open Swagger UI, call `POST /auth/login`, copy the `acce
 `pnpm seed` also creates a demo catalogue that follows the public service page of the business this project is made for: three
 services (Photobooth Event, Videobooth 360, iPadbooth Event) with three tiers each (Classic 2 hours, Moderate 3, Ultimate 4), and
 four add-ons (projector, extra hours, keychain, magnet); and three cities (Surabaya, which can run two events a day, Sidoarjo and
-Malang, one each). Updating from an earlier phase? Run `pnpm migration:run` and `pnpm seed` again. The seed never changes rows that
-already exist, so a database that still holds the first demo catalogue (Photobooth Klasik, Video Booth 360°, GIF Booth) keeps it
-until those rows are deleted by hand.
+Malang, one each).
 
 | Screen | Address | Who |
 |---|---|---|
@@ -106,16 +107,13 @@ minute:
 docker compose exec db psql -U fotompel -d fotompel -c "UPDATE orders SET expires_at = now() - interval '1 minute' WHERE code = 'FM-2026-0001'"
 ```
 
-The first time the API starts after this was added, any older unpaid orders in your database expire within a minute.
-
 In the calendar, 25 December and 1 January are full (the seed closes them). Tomorrow is the first date that can be booked
 (`MIN_LEAD_DAYS` in `backend/.env.example`). **Placing an order does not take a date**: a day only turns *sebagian* (partly
 taken) or *penuh* once a verified payment takes one of its places. The booking, payment and
 mail settings (`DP_MINIMUM`, `BALANCE_DUE_DAYS`, `ORDER_VALID_HOURS`, `MAX_PENDING_PROOFS_PER_ORDER`, `STORAGE_DIR`, `COMPANY_*`,
-`SMTP_*`, `APP_URL`) all have defaults, so an existing `.env` keeps working; they are listed in `backend/.env.example`. The company and
+`SMTP_*`, `APP_URL`) all have defaults; they are listed in `backend/.env.example`. The company and
 bank details on invoices are fictional. Uploaded proofs are kept in `backend/storage/private/` (git-ignored, and never served as static
-files): a proof leaves the server only through `GET /payments/:id/proof`, for the order's owner and for staff. Updating from an earlier
-version? Run `pnpm migration:run` first: Phase 5 added the `payments` and `files` tables, and voiding and expiry added columns to them.
+files): a proof leaves the server only through `GET /payments/:id/proof`, for the order's owner and for staff.
 
 ## Test it
 
@@ -146,14 +144,15 @@ pnpm migration:revert                                    # undo the last one
 ## Notes
 
 - **pnpm 12 blocks dependency build scripts** until they are approved. The decisions are recorded in
-  `backend/pnpm-workspace.yaml`; the three it denies are optional native fallbacks or telemetry.
+  `backend/pnpm-workspace.yaml`; the four it denies are optional native builds or telemetry.
 - The test database lives in memory, so restarting its container wipes it; every e2e run re-applies the migrations.
 - Everything in `docker-compose.yml` is for local development only: throwaway passwords, ports bound to `127.0.0.1`.
 
 ## Submission archive
 
 The LMS takes one file of at most 10 MB. Build it from committed files only, so `node_modules`, `.env`
-and uploads cannot get in:
+and uploads cannot get in. After the video is uploaded, put its address in a file named `youtube.link` at the project root and
+commit it: `git archive` includes only committed files.
 
 ```bash
 git archive --format=zip -o fotompel-submission.zip HEAD

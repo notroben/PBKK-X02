@@ -1,7 +1,7 @@
 # FotoMpel — Technical Design: Event Service Booking Platform
 
-> **Version:** 0.9 (Phases 0 to 5 built, plus voiding a payment and expiring unpaid orders from Phase 6)
-> **Last Updated:** 2026-12-01
+> **Version:** 1.0 (the submitted version: it describes what was built)
+> **Last Updated:** 2026-12-07
 > **Course:** [X02] Final Project — Framework Programming (Pemrograman Berbasis Kerangka Kerja), ITS Informatics
 > **Project type:** 💡 Custom Project (individual)
 > **Deadline:** Mon 21 Dec 2026, 23:59:59 — one file, ≤ 10 MB, uploaded to NZ LMS (`[X02] The Final Project`)
@@ -30,9 +30,9 @@
 
 ## 0. Status & Relationship to the PhotoJo Design
 
-**Status:** 🚧 **v0.9. Phases 0 (foundation), 1 (authentication and RBAC), 2 (the catalogue), 3 (availability), 4 (pricing and orders) and 5 (payments and the date lock) are built and verified, and so are the first two items of the optional Phase 6 (voiding a payment and expiring unpaid orders). Phase 8 is not built; the rest of Phase 6, and Phase 7, are optional.** Sections 1–12 describe the design; every choice that is
-not yet confirmed is listed in §13 with a recommended default. **Where an open decision has no answer by the
-phase that needs it, its recommendation becomes the decision.**
+**Status:** ✅ **v1.0. Built and verified:** Phases 0 (foundation), 1 (authentication and RBAC), 2 (the catalogue), 3 (availability), 4 (pricing and orders),
+5 (payments and the date lock), two items of an optional Phase 6 (voiding a payment and expiring unpaid orders), and the hardening of Phase 8. Stories that
+were designed but not built have been removed from this document (§2.1), so every feature described here exists. Decisions are listed in §13.
 
 **Relationship to PhotoJo.** FotoMpel is a **ground-up rebuild** of the booking system designed for the PhotoJo
 website (`PhotoJo-Website/TECHNICAL_DESIGN_V2.md`, which the author wrote). PhotoJo runs on a Supabase backend
@@ -64,7 +64,7 @@ so many events per day, several customers can order the same last slot, and mone
 price orders on the server, lock a date atomically when enough money is verified, never double-book under concurrent
 requests, and keep every invoice a frozen, auditable record.
 
-**Mascot:** Tompel. Used for empty states, the 404 page and email footers (a "Could" item, §2.1).
+**Mascot:** Tompel, a tuxedo cat, which is where the accent colour comes from (D17).
 
 ### 1.2 Decision Log
 
@@ -105,15 +105,15 @@ How the design answers `final-project.pdf`.
 
 | PDF requirement | Where it is met |
 |---|---|
-| **2.1.1** Registration: validation, hashed passwords | §6.1 — argon2id, email/password/WhatsApp validation (§5.8); `POST /auth/register` |
+| **2.1.1** Registration: validation, hashed passwords | §6.1 — argon2id, email/password/WhatsApp validation (§5.7); `POST /auth/register` |
 | **2.1.2** Login with JWT, secure client storage, expiry, **refresh tokens** | §6.1 — 15-min access token in memory, 7-day rotating refresh token in an `httpOnly` cookie, reuse detection |
 | **2.1.3** RBAC, guards, **401 / 403** | §6.2 — `customer` / `operator` / `admin`; global `JwtAuthGuard` + `RolesGuard`; ownership checks in §6.3 |
 | **2.1.4** Security practices: CORS, validation, SQLi/XSS | §6.5 — `ValidationPipe` (whitelist), CORS allow-list, parameterised queries, Helmet, escaped templates |
-| **2.2.1** File upload: type/size limits, local storage, tied to entities | §6.4 — Multer disk storage; service images (public) and payment proofs (private); `files` table |
-| **2.2.2** Search, filter, pagination | §7.2 — catalogue, my orders, staff orders, payment queue, users, audit log |
+| **2.2.1** File upload: type/size limits, local storage, tied to entities | §6.4 — payment proofs: Multer, a magic-byte check, private local disk, a `files` row tied to the payment |
+| **2.2.2** Search, filter, pagination | §7.2 — catalogue, my orders, staff orders, payment queue, the admin catalogue lists |
 | **2.3** E2E tests: Jest, Supertest, `@nestjs/testing`, ≥ 70 % coverage, lifecycle hooks, 401/403 cases | §10 — coverage threshold enforced in Jest config from Phase 0 |
 | **4** CRUD REST · Email · File upload · Auth · Search | All five, in §7, §8, §6.4, §6.1, §7.2 |
-| **4.3.1** ≥ 6 user stories; document idea, features, **database schema** | §2.1 (26 stories), §4 |
+| **4.3.1** ≥ 6 user stories; document idea, features, **database schema** | §2.1 (13 stories), §4 |
 | **1.3** Deliverables: source, video, `youtube.link` | §11, Phase 8 checklist |
 
 ### 1.5 Complexity Case
@@ -123,12 +123,12 @@ this is the case to put to them, **including the honest gaps**.
 
 | PDF criterion | FotoMpel |
 |---|---|
-| Complex data models with many relationships | **Yes.** 14 tables in the Essentials (18 in the full design); `orders → order_items / payments → invoices`, plus catalogue, availability, files and the outbox (§4) |
-| Advanced business logic and calculations | **Yes.** Server-side pricing with add-on rules, deposit/balance rules, an order state machine, per-payment invoice snapshots (§5). Unpaid orders expire (Phase 6); vouchers are a Could and not built |
-| Multiple roles with fine-grained permissions | **Yes.** Three roles with a permission matrix and ownership checks on every owner-scoped route (§6.2–6.3). Voiding a payment is admin-only (Phase 6); the admin hold is a Could and not built |
+| Complex data models with many relationships | **Yes.** 14 tables; `orders → order_items / payments → invoices`, plus catalogue, availability, files and the outbox (§4) |
+| Advanced business logic and calculations | **Yes.** Server-side pricing with add-on rules, deposit/balance rules, an order state machine, per-payment invoice snapshots (§5). Unpaid orders expire |
+| Multiple roles with fine-grained permissions | **Yes.** Three roles with a permission matrix and ownership checks on every owner-scoped route (§6.2–6.3). Voiding a payment is admin-only |
 | Concurrency and state integrity | **Yes.** Row-locked date claiming with a dedicated concurrent-request test (§5.4, §10) |
-| Background work | **Yes, built in Phase 4.** A transactional email outbox with a retrying worker that claims rows with `FOR UPDATE SKIP LOCKED` (§8). A scheduled job expires unpaid orders (Phase 6); reminders are not built |
-| Real-time features | **Not in the base scope.** Optional server-sent events (Could, U-26) |
+| Background work | **Yes, built in Phase 4.** A transactional email outbox with a retrying worker that claims rows with `FOR UPDATE SKIP LOCKED` (§8). A scheduled job expires unpaid orders |
+| Real-time features | **Not claimed.** |
 | Sophisticated algorithms | **Not claimed.** The difficulty is correctness under concurrency and money rules, not algorithmic novelty |
 
 ---
@@ -137,26 +137,22 @@ this is the case to put to them, **including the honest gaps**.
 
 ### 2.1 User Stories
 
-Priority tiers: **Must** = the **Essentials**: the PDF's required features and the booking/payment core. **The plan builds
-only these** (§11.1). **Should** = completes the product; built only with time that is genuinely ahead of plan, in the order
-of §11.1's bundle. **Could** = polish and extras, not planned. **Any Should or Could story left unbuilt is removed from the
-final version of this document**, so the submitted document describes what was actually built. The Must tier alone covers
-all five core technical requirements.
+**Thirteen user stories are built**, where the PDF asks for six: eleven **Must** stories, which cover every required feature and the booking and payment
+core, and two **Should** stories added when time allowed (voiding a payment and expiring unpaid orders). The numbers are not consecutive: they were
+assigned when a larger design was written, and the stories that were not built are not listed.
 
 #### Customer
 
 | ID | As a customer, I want to… | PDF feature | Tier | Phase |
 |---|---|---|---|---|
 | **U-01** | register and log in, stay logged in via refresh, and log out | Auth | Must | 1 |
-| **U-02** | reset a forgotten password through an emailed link | Auth, Email | Should | 6 |
 | **U-03** | browse, search, filter and sort services and packages | Search | Must | 2 |
 | **U-04** | see which dates are free, half-booked or full for a city | READ | Must | 3 |
-| **U-05** | get a price quote for a selection (the optional voucher belongs to U-18, which is Could, so a quote has no voucher) | READ | Must | 4 |
+| **U-05** | get a price quote for a selection | READ | Must | 4 |
 | **U-06** | place a booking and get an order code, an invoice and a confirmation email | CRUD, Email | Must | 4 |
 | **U-07** | view my order history (filter by status/date, paginated) and open my invoices | READ, Search | Must | 4 |
 | **U-08** | upload a proof of payment and see whether it was accepted | File upload | Must | 5 |
 | **U-09** | cancel an order that has no payment yet | UPDATE | Must | 4 |
-| **U-10** | edit my profile and change my password | UPDATE | Could | 7 |
 
 #### Staff (operator and admin)
 
@@ -164,45 +160,37 @@ all five core technical requirements.
 |---|---|---|---|---|
 | **U-11** | search and filter all orders, and open one | Search | Must | 4 |
 | **U-12** | approve or reject submitted proofs, or record a payment myself, so the date locks once enough is paid | UPDATE, Email | Must | 5 |
-| **U-13** | block and unblock dates and see real booking counts on a calendar | CRUD | Should | 6 |
-| **U-14** | extend, reactivate or cancel an order | UPDATE | Should | 6 |
-| **U-15** | create an order on behalf of a customer who booked by phone or WhatsApp | CREATE | Could | 7 |
 
 #### Admin
 
 | ID | As an admin, I want to… | PDF feature | Tier | Phase |
 |---|---|---|---|---|
-| **U-16** | manage services, packages and add-ons (several images per service is a Should, with its own upload endpoint) | CRUD | Must | 2 |
-| **U-17** | manage cities and their daily capacity (the seeded cities work without this screen) | CRUD | Should | 6 |
-| **U-18** | manage vouchers | CRUD | Could | 7 |
-| **U-19** | manage staff accounts: change roles and deactivate, never leaving zero admins (inviting by email is a further stretch, O18) | Auth, RBAC | Could | 7 |
-| **U-20** | void a mis-recorded payment (Should), or hold a date for a client who pays later (Could), each with a recorded reason | RBAC | Should | 6 |
-| **U-21** | see a dashboard: revenue and orders over time, status breakdown, top packages, unpaid balances, upcoming events | READ | Could | 7 |
-| **U-22** | read an append-only audit log of who changed what | READ, Search | Could | 7 |
+| **U-16** | manage services, packages and add-ons | CRUD | Must | 2 |
+| **U-20** | void a mis-recorded payment, with a recorded reason | RBAC | Should | 6 |
 
 #### System
 
 | ID | The system should… | PDF feature | Tier | Phase |
 |---|---|---|---|---|
 | **U-23** | expire unpaid orders after 48 h and email the customer | Email | Should | 6 |
-| **U-24** | email balance-due reminders before the deadline | Email | Should | 6 |
-| **U-25** | email admins a weekly sales summary | Email | Could | 7 |
-| **U-26** | push live availability and queue changes to open pages (SSE) | Real-time | Could | 7 |
 
 ### 2.2 Explicitly Out of Scope
 
 | Not doing | Why |
 |---|---|
-| Online payment gateway (Midtrans/QRIS) | PhotoJo deprioritised it (its D10) and the course does not ask for it. A `method` column keeps the door open. Optional sandbox integration is a stretch (§13, O8) |
+| Online payment gateway (Midtrans/QRIS) | PhotoJo deprioritised it (its D10) and the course does not ask for it. A `method` column keeps the door open |
 | Refunds | PhotoJo's rule — *no payment received is refundable* — is kept. Cancelling never creates a refund; a mistaken payment is voided by an admin |
 | Customer reviews, FAQ, announcements, galleries, studio listings | PhotoJo content-management features. Not part of booking |
 | Lead capture and traffic counters | Marketing analytics for a public brochure site |
-| Automatic promotions | One discount mechanism (vouchers) is enough to demonstrate pricing rules |
+| Discounts (promotions, vouchers) | The price rules that are built (add-on limits, deposit, balance date) already show server-side pricing |
 | Rescheduling an order to another date | Built in PhotoJo, but rare there (1–2 % of orders). Cancel and rebook instead |
 | WhatsApp-only "consultation" packages and out-of-area routing | PhotoJo's WhatsApp hand-off. FotoMpel's notification channel is email, as the course requires |
 | Frontend automated tests | The course requires backend E2E only (PDF §2.3) |
 | Cloud deployment | Not a deliverable. Runs locally via Docker Compose (§13, O19) |
 | Multi-currency, i18n framework | One currency, one UI language: Bahasa Indonesia (D7) |
+
+A larger design also described password reset, staff-created orders, staff cancel and reactivation, a staff calendar, a dashboard and an audit log. None of
+it was built, and none of it is described here.
 
 ### 2.3 PhotoJo → FotoMpel: What Carries Over
 
@@ -215,15 +203,13 @@ all five core technical requirements.
 | **A date locks when verified payments reach the DP minimum, not at order time** | D12 | An unpaid order holds nothing, so slow payers cannot block ready ones. First to pay wins |
 | **Capacity is per city and per day, and is data** | D8, R22 | Changing "Surabaya can run 2 events a day" is an admin edit, not a deploy |
 | **Order state machine**: awaiting_payment → partially_paid → paid, plus cancelled and expired | `order_status` | Small, testable, matches the real flow |
-| **48-hour validity, extendable, reactivatable** | D13 | A fixed expiry was the wrong shape for slow-paying corporate clients |
+| **48-hour validity, then expiry** | D13 | An order nobody pays for should not stay open for ever |
 | **Per-payment invoice numbering** `…/01` opening bill, `…/02` onward one per payment | D12–D13 | Every invoice states exactly what was paid and what remains |
 | **Frozen invoice snapshots** | `invoices` | An issued document never silently changes |
 | **A payment recorded in error can be voided, with a reason** | D13 | Mistakes happen; deleting money records is worse |
 | **Indonesian mobile validation** `^628[1-9][0-9]{6,11}$` after normalisation | "Contact validation" | Length alone accepted junk numbers |
 | **Dates judged in WIB, not UTC** | `create_order` | A UTC midnight bug would shift H-3 by a day |
 | **Rate limits on every public door** | migration 32 | Same threat model |
-| **Append-only audit log with a snapshot of the actor's name** | `audit_log` | Renames must not rewrite history |
-| **"Never leave zero superadmins" guard** | R25 | The panel must not lock itself out |
 
 #### Changed
 
@@ -237,8 +223,8 @@ all five core technical requirements.
 | Payment confirmation | Staff record payments; staff attach proof | **Customer uploads proof → staff verify** (staff can still record directly) | Gives the upload feature a real owner and a 403 case, and a verification queue |
 | Notifications | WhatsApp click-to-chat | **Email** via a transactional outbox | PDF §4 |
 | Booked-count | Trigger-maintained `booked_count` | **No stored counter.** Count holding orders under a slot-row lock | PhotoJo's own lesson: *a number maintained in two places drifts* |
-| Roles | superadmin / admin / operator | **admin / operator** (+ customer) | One fewer tier; admin also owns cities and users |
-| Discounts | Promotions and vouchers | **Vouchers only** | Scope |
+| Roles | superadmin / admin / operator | **admin / operator** (+ customer) | One fewer tier |
+| Discounts | Promotions and vouchers | **None** | Scope |
 
 #### Dropped
 
@@ -262,10 +248,9 @@ Vercel, DNS and old-site coexistence · the QRIS ceiling logic.
    │                   → RolesGuard → ValidationPipe → controller        │
    │                   → service (transaction) → exception filter        │
    ├── PostgreSQL (TypeORM)      ── orders, payments, invoices, …        │
-   ├── Local disk  storage/public/   (service images, served statically) │
-   │               storage/private/  (payment proofs, authorised stream) │
+   ├── Local disk  storage/private/  (payment proofs, authorised stream) │
    ├── email_outbox table ── Scheduler worker ──> SMTP (Mailpit in dev)  │
-   └── Scheduler: expiry sweep · reminders · weekly summary              │
+   └── Scheduler: expiry sweep                                           │
                                                                          │
  Tests: Jest + Supertest + @nestjs/testing ──> same app, separate DB ────┘
 ```
@@ -284,7 +269,7 @@ boundaries. No microservices, no queue broker, no Redis (§13, O6).
 | ORM | **TypeORM 0.3** *(O1)* | Built-in `pessimistic_write` locking, **proven by the Phase 0 spike** (§5.4). UUID keys use `gen_random_uuid()` (D12) |
 | Validation | `class-validator` + `class-transformer` | Global `ValidationPipe`: `whitelist`, `forbidNonWhitelisted`, `transform` |
 | Auth | `@nestjs/jwt` **11** + own guards; **argon2id** via `argon2` *(O3)*; `cookie-parser` | Custom guard instead of Passport: fewer layers to explain. `@nestjs/jwt` 12 is ESM-only, so the previous major is pinned like Nest itself (D14) |
-| Uploads | Multer `diskStorage`, hand-written magic-byte check | Avoids a dependency whose newer majors may be ESM-only under Jest |
+| Uploads | Multer (in memory) + a hand-written magic-byte check | The file is judged before anything is written to disk; no dependency whose newer majors may be ESM-only under Jest |
 | Email | `nodemailer` + Handlebars templates; **Mailpit** in dev/test | Handlebars escapes by default |
 | API docs | Swagger (OpenAPI) at `/api/docs` | Doubles as a demo tool for admin-only endpoints |
 | Tests | Jest 30 (`ts-jest`), Supertest, `@nestjs/testing` | As required (PDF §2.3). Two Jest projects, `unit` and `e2e`, run together by `pnpm test:cov` (§10) |
@@ -295,32 +280,29 @@ boundaries. No microservices, no queue broker, no Redis (§13, O6).
 
 | Module | Responsibility |
 |---|---|
-| `AuthModule` | register, login, refresh rotation, logout, password reset, accept invite; guards and decorators |
-| `UsersModule` | profile, staff management, invite, last-admin guard |
-| `CatalogueModule` | services, packages, add-ons, service-add-on rules, service images |
-| `LocationsModule` | cities, capacity, per-date blocks and overrides |
-| `AvailabilityModule` | public month view (state labels only), admin calendar (real counts), slot locking primitive |
-| `PricingModule` | pure pricing functions (quote, discount, rules). No I/O, so trivially unit-tested |
-| `VouchersModule` | voucher CRUD and redemption |
-| `OrdersModule` | quote, create, list, cancel, extend, reactivate, expiry; order state machine |
+| `AuthModule` | register, login, refresh rotation, logout; guards and decorators |
+| `UsersModule` | user accounts |
+| `CatalogueModule` | services, packages, add-ons, which service offers which add-on |
+| `LocationsModule` | the cities |
+| `AvailabilityModule` | public month view (state labels only), claiming a place on a day |
+| `pricing/` (a folder, not a module) | the pure pricing function |
+| `OrdersModule` | quote, create, list, cancel, expiry; order status |
 | `PaymentsModule` | submit proof, approve, reject, record, void; the date-locking transaction |
-| `InvoicesModule` | numbering, snapshot, void, public token view |
-| `FilesModule` | upload pipeline, validation, storage, authorised streaming, orphan cleanup |
+| `InvoicesModule` | numbering, frozen snapshots, void |
+| `FilesModule` | upload checks, storage, reading back |
 | `MailModule` | outbox writer, template renderer, SMTP sender, worker |
 | `TasksModule` | scheduled jobs. Each job is a plain service method, so tests call it directly |
-| `DashboardModule` | aggregate reports |
-| `AuditModule` | append-only log writer and reader |
 | `HealthModule` | `GET /health` |
 
 **As built (Phase 4).** What differs from, or adds to, the table above:
 
 - **Pricing is a folder of pure functions, not a Nest module** (`src/pricing/quote.ts`): it has nothing to inject. `OrdersService` loads the
   catalogue rows (through `CatalogueService.loadForPricing`, exported by `CatalogueModule`) and passes them in, so every rule is unit-tested without a
-  database. There is no `VouchersModule` (U-18 is Could).
+  database.
 - **`OrdersModule`** holds quotes, placing an order, a customer's list, the staff list, opening one order and a customer's cancel. Its controllers are
   `OrdersController` (`/orders`) and `StaffOrdersController` (`/staff/orders`).
 - **`InvoicesModule`** issues the invoices (called inside the order's or the payment's transaction), reads them, and marks one void when its payment is voided
-  (Phase 6). The public-token view is not built; it belongs to staff-entered orders.
+  (Phase 6).
 - **`MailModule`** is the outbox writer (`OutboxService.enqueue`), the template renderer (Handlebars), the SMTP transport (nodemailer) and the worker's
   body (`OutboxService.processDue`). **`TasksModule`** holds the timer that calls it every 30 seconds. `@nestjs/schedule` is loaded only outside
   `NODE_ENV=test`, so no timer can fire inside a test.
@@ -347,10 +329,9 @@ tests call, so tests exercise the same pipeline as production):**
 | Authentication | `JwtAuthGuard` as `APP_GUARD`; routes opt out with `@Public()` |
 | Authorisation | `RolesGuard` reading `@Roles('operator', 'admin')`; ownership rules live in services (§6.3) |
 | Validation | `ValidationPipe({ whitelist, forbidNonWhitelisted, transform })`. Unknown fields such as a client-sent `price` are rejected, not ignored |
-| Errors | One exception filter producing `{ statusCode, code, message, details?, path, timestamp }`. `code` is stable and machine-readable (`DATE_TAKEN`, `VOUCHER_EXPIRED`). `message` is English and for developers; **the UI shows an Indonesian string looked up by `code`** (D7), so a validation failure (`VALIDATION_FAILED`, 400) carries one `details` entry per broken rule, `{ field, code, message }`: `IS_EMAIL`, `MIN`, `UNKNOWN_FIELD` (a field the DTO does not declare), and custom codes such as `INVALID_WHATSAPP`. Unexpected errors answer `INTERNAL_ERROR` and never expose their cause |
+| Errors | One exception filter producing `{ statusCode, code, message, details?, path, timestamp }`. `code` is stable and machine-readable (`DATE_TAKEN`, `DATE_CLOSED`). `message` is English and for developers; **the UI shows an Indonesian string looked up by `code`** (D7), so a validation failure (`VALIDATION_FAILED`, 400) carries one `details` entry per broken rule, `{ field, code, message }`: `IS_EMAIL`, `MIN`, `UNKNOWN_FIELD` (a field the DTO does not declare), and custom codes such as `INVALID_WHATSAPP`. Unexpected errors answer `INTERNAL_ERROR` and never expose their cause |
 | Rate limiting | `ThrottlerGuard` globally, with stricter per-route overrides (§6.5) |
 | Serialisation | `ClassSerializerInterceptor` + `@Exclude()` so `passwordHash` can never leave the API |
-| Audit | `AuditService.record()` called *inside* the same transaction as the change it describes |
 | Clock | An injectable `Clock` provider (`now()`), so every time rule is testable |
 | Pagination | Shared `PaginationQueryDto` and `Paginated<T>` envelope `{ data, meta: { page, limit, total, totalPages } }`. Built in Phase 2 (`src/common/pagination/`): `page` is capped at 10 000 and `limit` at 100, so an absurd page is a `400` and not a database error |
 
@@ -370,11 +351,11 @@ X02/
 │   │   ├── main.ts · app.module.ts · configure-app.ts
 │   │   ├── config/                  ← env.validation.ts (fails fast on a bad .env)
 │   │   ├── common/                  ← clock/, exceptions/, filters/, http/, pagination/, swagger/, utils/ (phone, duration, money, like, defined, wib-time), validation/
-│   │   ├── database/                ← data-source-options.ts (shared), data-source.ts (CLI), snake-naming.strategy.ts, pg-errors.ts, migrations/, seeds/ (run-seed.ts, seed-users.ts)
-│   │   └── auth/ users/ catalogue/ locations/ availability/ pricing/ vouchers/
-│   │       orders/ payments/ invoices/ files/ mail/ tasks/ dashboard/ audit/ health/
-│   ├── test/                        ← env.ts, global-setup.ts, helpers/, one *.e2e-spec.ts per feature, spikes/ (throw-away)
-│   ├── storage/                     ← git-ignored: public/ and private/
+│   │   ├── database/                ← data-source-options.ts (shared), data-source.ts (CLI), snake-naming.strategy.ts, pg-errors.ts, migrations/, seeds/
+│   │   └── auth/ users/ catalogue/ locations/ availability/ pricing/
+│   │       orders/ payments/ invoices/ files/ mail/ tasks/ health/
+│   ├── test/                        ← env.ts, global-setup.ts, helpers/, one *.e2e-spec.ts per feature
+│   ├── storage/                     ← git-ignored: private/ (payment proofs)
 │   └── .env.example                 ← committed; real .env never is
 └── frontend/                        ← Vite + React: src/{api, components, i18n, layouts, pages}, router.tsx
 ```
@@ -391,12 +372,10 @@ All tunable business rules are **environment configuration with documented defau
 | `ORDER_VALID_HOURS` | `48` | Unpaid order validity |
 | `MIN_LEAD_DAYS` / `MAX_HORIZON_DAYS` | `1` / `365` | Earliest and latest bookable `event_date`, from today in WIB |
 | `MAX_PENDING_PROOFS_PER_ORDER` | `3` | Abuse bound |
-| `APP_TIMEZONE` | `Asia/Jakarta` | Business time zone for dates, cron and reminders |
 | `COMPANY_*` | fictional | Name, address and bank account printed on invoices |
 
-**Settings that exist so far** (Phases 0, 1, 3 and 4; validated by `src/config/env.validation.ts`; `backend/.env.example` lists them). The
-business-rule keys above are added by the phase that first uses them; `APP_TIMEZONE` has not been needed (both jobs run on an interval, not at a time of day). A bad value
-stops the app at startup with every problem listed. Tests never read `.env`: `test/env.ts` supplies their settings.
+**All settings** (validated by `src/config/env.validation.ts`; `backend/.env.example` lists them). A bad value stops the app at start-up with every problem
+listed. Tests never read `.env`: `test/env.ts` supplies their settings.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -421,8 +400,8 @@ stops the app at startup with every problem listed. Tests never read `.env`: `te
 | Environment | Database | Mail | Cron |
 |---|---|---|---|
 | `development` | `fotompel` | Mailpit | on |
-| `test` | `fotompel_test`. **Tests refuse to run against any database whose name does not end in `_test`**: enforced by `validateEnv` when `NODE_ENV=test`, and again by the test global setup before it runs any migration | Mailpit or a stub transport | **off**; jobs are called directly |
-| demo recording | `fotompel` (seeded) | real SMTP or Mailpit | on |
+| `test` | `fotompel_test`. **Tests refuse to run against any database whose name does not end in `_test`**: enforced by `validateEnv` when `NODE_ENV=test`, and again by the test global setup before it runs any migration | a fake transport | **off**; jobs are called directly |
+| demo recording | `fotompel` (seeded) | Mailpit | on |
 
 **Host ports** are chosen to avoid clashing with other local projects (the author runs other Docker stacks, including PhotoJo's):
 dev Postgres **5433**, test Postgres **5434**, Mailpit SMTP **1025** and UI **8025**, API **3000**, Vite **5173**. None of them
@@ -437,19 +416,13 @@ is the default Postgres port 5432.
 ```mermaid
 erDiagram
   USERS ||--o{ REFRESH_TOKENS : has
-  USERS ||--o{ ONE_TIME_TOKENS : has
-  USERS |o--o{ ORDERS : places
+  USERS ||--o{ ORDERS : places
   USERS ||--o{ FILES : uploads
-  USERS |o--o{ AUDIT_LOG : acts_in
   SERVICES ||--o{ PACKAGES : offers
   SERVICES ||--o{ SERVICE_ADDONS : allows
   ADDONS ||--o{ SERVICE_ADDONS : offered_via
-  SERVICES ||--o{ SERVICE_IMAGES : shows
-  FILES ||--o| SERVICE_IMAGES : backs
   LOCATIONS ||--o{ AVAILABILITY_SLOTS : has
   LOCATIONS ||--o{ ORDERS : hosts
-  VOUCHERS |o--o{ ORDERS : discounts
-  SERVICES |o--o{ VOUCHERS : limits
   ORDERS ||--|{ ORDER_ITEMS : contains
   ORDERS ||--o{ PAYMENTS : settled_by
   FILES |o--o| PAYMENTS : proves
@@ -458,50 +431,39 @@ erDiagram
 ```
 
 `orders (location_id, event_date)` and `availability_slots (location_id, date)` are related **logically, not by foreign
-key**: a slot row is created lazily the first time a date is blocked or claimed, and *no row means "open at default
+key**: a slot row is created lazily the first time a date is closed or claimed, and *no row means "open at default
 capacity"*. `email_outbox` is standalone.
 
-**18 tables:** `users` · `refresh_tokens` · `one_time_tokens` · `locations` · `availability_slots` · `services` ·
-`packages` · `addons` · `service_addons` · `files` · `service_images` · `vouchers` · `orders` · `order_items` ·
-`payments` · `invoices` · `email_outbox` · `audit_log`.
-
-**The Essentials build 14 of them.** Four exist only for stories outside the plan, so each is built only with its story and
-is removed from the final document otherwise: `one_time_tokens` (password reset, invite), `service_images` (U-16 images),
-`vouchers` (U-18) and `audit_log` (U-22).
+**14 tables:** `users` · `refresh_tokens` · `locations` · `availability_slots` · `services` · `packages` · `addons` · `service_addons` · `orders` ·
+`order_items` · `payments` · `invoices` · `files` · `email_outbox`.
 
 ### 4.2 Enumerations
 
 | Enum | Values |
 |---|---|
 | `user_role` | `customer`, `operator`, `admin` |
-| `user_status` | `active`, `disabled` are built (Phase 1); `invited` joins if staff invitations (U-19) are built |
-| `token_purpose` | `password_reset`, `invite` |
+| `user_status` | `active`, `disabled` |
 | `order_status` | `awaiting_payment`, `partially_paid`, `paid`, `cancelled`, `expired` |
-| `order_source` | `web`, `staff` |
 | `payment_choice` | `full`, `dp` |
 | `order_item_kind` | `package`, `addon` |
-| `payment_method` | `bank_transfer`, `qris`, `cash` |
+| `payment_method` | `bank_transfer`, `cash`, `other` |
 | `payment_status` | `pending`, `settled`, `rejected`, `voided` |
 | `invoice_status` | `issued`, `void` |
-| `file_kind` / `file_visibility` | `service_image`, `payment_proof` / `public`, `private` |
-| `voucher_kind` | `percent`, `fixed` |
 | `outbox_status` | `pending`, `sent`, `failed` |
 
 ### 4.3 Table Specifications
 
-Abbreviated to the columns that matter for design review. Every table has `id uuid` (except `audit_log`, `bigserial`),
+Abbreviated to the columns that matter for design review. Every table has `id uuid` (except `service_addons`, whose key is the pair),
 `created_at`, and `updated_at` where rows change. All money columns are `bigint` rupiah with `CHECK (>= 0)`.
 
 #### Identity
 
 | Table | Key columns and constraints |
 |---|---|
-| **`users`** | `email` (**unique on `lower(email)`**), `password_hash`, `full_name`, `whatsapp` (normalised `62…`), `role`, `status`, `invited_by`, `last_login_at`. `CHECK (role <> 'customer' OR whatsapp IS NOT NULL)` |
+| **`users`** | `email` (**unique on `lower(email)`**), `password_hash`, `full_name`, `whatsapp` (normalised `62…`), `role`, `status`, `last_login_at`. `CHECK (role <> 'customer' OR whatsapp IS NOT NULL)` |
 | **`refresh_tokens`** | `user_id`, `family_id`, `token_hash` (**SHA-256 of a random 256-bit token, unique**; the raw token is never stored), `expires_at`, `revoked_at`, `replaced_by_id`, `user_agent`, `ip` |
-| **`one_time_tokens`** | `user_id`, `purpose`, `token_hash` unique, `expires_at`, `used_at`. Serves both password reset and staff invite |
 
-**As built (Phase 1).** `users` and `refresh_tokens` exist (migration `CreateUsersAndRefreshTokens`); `one_time_tokens` waits for
-password reset (Phase 6), and `invited_by` for staff invitations (U-19). What the table does not show:
+**As built (Phase 1)** (migration `CreateUsersAndRefreshTokens`). What the table does not show:
 
 - Columns are `snake_case` in PostgreSQL and `camelCase` in TypeScript, through a small naming strategy
   (`src/database/snake-naming.strategy.ts`), so no column needs a `name:`.
@@ -523,14 +485,10 @@ password reset (Phase 6), and `invited_by` for staff invitations (U-19). What th
 | **`packages`** | `service_id`, `code`, `label`, `duration_hours`, `price`, `is_top_tier`, `is_active`, `sort_order`. `UNIQUE (service_id, code)` |
 | **`addons`** | `code` unique, `label`, `price`, `unit`, `max_qty` (null = no fixed cap), `cap_by_duration`, `is_active` |
 | **`service_addons`** | PK `(service_id, addon_id)`, `is_enabled`, `requires_top_tier` |
-| **`files`** | `owner_id`, `kind`, `visibility`, `original_name`, `stored_name` (**random UUID + extension, unique**), `mime`, `size_bytes`, `sha256`, `deleted_at` |
-| **`service_images`** | `service_id`, `file_id` unique, `alt`, `sort_order` |
-| **`vouchers`** | `code` unique (stored upper-case), `kind`, `value`, `min_subtotal`, `max_uses` (null = unlimited), `used_count`, `service_id` (null = any), `starts_at`, `ends_at`, `is_active`. `CHECK (max_uses IS NULL OR used_count <= max_uses)` |
+| **`files`** | `stored_name` (**random UUID + extension, unique**), `original_name`, `mime_type`, `size_bytes`, `uploaded_by` (added in Phase 5, with payments) |
 
-**As built (Phase 2).** `services`, `packages`, `addons` and `service_addons` exist (migration `CreateCatalogue`). `files`,
-`service_images` and `vouchers` do not: service images are a Should item (Phase 6, item 7), so no upload code exists yet. In
-code the entities are `EventService` (table `services`) and `ServicePackage` (table `packages`), so they are never mistaken for a
-Nest service class or the reserved word `package`. What the table above does not show:
+**As built (Phase 2)** (migration `CreateCatalogue`). In code the entities are `EventService` (table `services`) and `ServicePackage` (table
+`packages`), so they are never mistaken for a Nest service class or the reserved word `package`. What the table above does not show:
 
 - Prices are `bigint` columns read through a transformer (`src/common/utils/money.ts`), because the driver returns a bigint as a
   string. A stored value that a number could not hold exactly is refused, not rounded. The API caps a price at Rp 1.000.000.000.
@@ -569,16 +527,13 @@ matters for how the calendar counts (§5.5). What the table above does not show:
 
 | Table | Key columns and constraints |
 |---|---|
-| **`orders`** | `code` unique (`FM-2026-0142`, from a Postgres sequence), `user_id` (null for staff-entered guests), `source`, `customer_name`, `customer_whatsapp`, `billing_name`, `billing_address`, `location_id`, `event_date`, `event_start_time`, `event_address`, `status`, `subtotal`, `discount_total`, `total`, `voucher_id`, `payment_choice`, **`dp_required`** (snapshot of `min(DP_MINIMUM, total)`), **`amount_paid`** (sum of settled payments), `balance_due_by`, `expires_at`, **`holds_date`**, `hold_reason`, `held_by`, `cancelled_at`, `cancel_reason` |
+| **`orders`** | `code` unique (`FM-2026-0142`, from a Postgres sequence), `user_id`, `customer_name`, `customer_whatsapp`, `billing_name`, `billing_address`, `location_id`, `event_date`, `event_start_time`, `event_address`, `status`, `total`, `payment_choice`, **`dp_required`** (snapshot of `min(DP_MINIMUM, total)`), **`amount_paid`** (sum of settled payments), `balance_due_by`, `expires_at`, **`holds_date`**, `cancelled_at`, `cancel_reason` |
 | **`order_items`** | `order_id`, `kind`, `ref_code`, `label`, `qty > 0`, `unit_price`, `line_total`. **Prices are copied in.** `CHECK (line_total = unit_price * qty)` |
 | **`payments`** | `order_id`, `method`, `amount > 0`, `status`, `paid_on` (date), `proof_file_id`, `submitted_by`, `reviewed_by`, `reviewed_at`, `reject_reason`, `void_reason`, `voided_by`, `voided_at` |
-| **`invoices`** | `order_id`, `payment_id` (null for the opening bill), `seq`, `number` unique (`FM/2026/0142/02`), `status`, `public_token` unique, `snapshot jsonb`, `issued_at`, `void_reason`. `UNIQUE (order_id, seq)` |
+| **`invoices`** | `order_id`, `payment_id` (null for the opening bill), `seq`, `number` unique (`FM/2026/0142/02`), `status`, `snapshot jsonb`, `issued_at`, `void_reason`. `UNIQUE (order_id, seq)` |
 
-**As built (Phase 4).** `orders`, `order_items` and `invoices` exist, with `email_outbox` below (migration `CreateOrdersInvoicesAndOutbox`); `payments`
-came in Phase 5 (below). Columns of the table above that belong to stories outside the plan are **not there yet**, and each arrives with its story: `source`
-and a nullable `user_id` (U-15, staff-created orders: every order has an account for now), `voucher_id` and `discount_total` (U-18; with no voucher the
-total is the sum of the lines, so `subtotal` is not stored either), `hold_reason` and `held_by` (the admin's hold, U-20), and on invoices
-`public_token` (U-15). `invoices.status` and `void_reason` came in Phase 6 (below). What the table does not show:
+**As built (Phase 4)** (migration `CreateOrdersInvoicesAndOutbox`, with `email_outbox` below; `payments` came in Phase 5, and `invoices.status` and
+`void_reason` in Phase 6). What the table does not show:
 
 - **The order code** `FM-2026-0142` comes from the sequence `order_code_seq`, created by hand in the migration (TypeORM cannot declare a sequence). A
   sequence is not rolled back, so a failed order still uses a number: gaps are normal. The year is the year in Jakarta.
@@ -625,9 +580,8 @@ total is the sum of the lines, so `subtotal` is not stored either), `hold_reason
 | Table | Key columns and constraints |
 |---|---|
 | **`email_outbox`** | `dedupe_key` unique (nullable), `to_email`, `template`, `payload jsonb`, `status`, `attempts`, `next_attempt_at`, `last_error`, `sent_at` |
-| **`audit_log`** | `actor_id` (nullable), **`actor_name` (snapshot)**, `action`, `entity`, `entity_id`, `meta jsonb`, `ip`, `created_at`. **A trigger raises on `UPDATE` or `DELETE`**, so it is append-only |
 
-**As built (Phase 4).** `email_outbox` exists exactly as above; `audit_log` is not built (U-22). The unique `dedupe_key` is nullable, so rows without one never
+**As built (Phase 4).** `email_outbox` exists exactly as above. The unique `dedupe_key` is nullable, so rows without one never
 collide (PostgreSQL treats nulls as different). A partial index `email_outbox_due_idx (next_attempt_at) WHERE status = 'pending'` holds only what the worker
 looks for. `payload` is a snapshot, not a pointer: the mail is rendered from it at send time and never from the live database, so a retry sends what the first
 attempt would have. For `order-created` the payload is the opening invoice's own snapshot plus the link to the order.
@@ -637,26 +591,23 @@ attempt would have. For `order-created` the payload is the opening invoice's own
 The application checks these too, but the database is the last line of defence and the reason a bug cannot corrupt data.
 
 ```sql
--- money adds up
-CHECK (total = subtotal - discount_total)
+-- money stays within bounds
+CHECK (total >= 0)
 CHECK (amount_paid BETWEEN 0 AND total)
 
--- an order that holds a date has either paid enough or been held by an admin with a reason
-CHECK (NOT holds_date OR amount_paid >= dp_required OR hold_reason IS NOT NULL)
+-- an order holds its date only once enough has been paid
+CHECK (NOT holds_date OR amount_paid >= dp_required)
 
 -- an order holds at most one unit of one day: counting is by (location_id, event_date) WHERE holds_date
 CREATE INDEX orders_slot_idx ON orders (location_id, event_date) WHERE holds_date;
 
--- fast sweeps
+-- what the expiry sweep reads
 CREATE INDEX orders_expiry_idx ON orders (expires_at) WHERE status = 'awaiting_payment' AND NOT holds_date;
-CREATE INDEX orders_due_idx    ON orders (balance_due_by) WHERE status IN ('awaiting_payment','partially_paid');
 ```
 
-**As built (Phase 4).** `total = subtotal - discount_total` is not written, because there is no discount yet: the total is the sum of the lines, and that sum is what
-`order_items` checks line by line. `NOT holds_date OR amount_paid >= dp_required` is written without its `hold_reason` alternative (the admin's hold is Could).
-`orders_slot_idx` exists. `orders_expiry_idx` arrived with the expiry job (Phase 6); `orders_due_idx` waits for the balance reminders, which are not built. `orders` tests try each rule
-with the API out of the way, by writing the bad row directly (`test/orders-database.e2e-spec.ts`). **Phase 5** added `orders_paid_chk` and `orders_partially_paid_chk` (status agrees with the money),
-the three `payments` checks, `files_size_chk` and `invoices_payment_chk` (§4.3).
+The total is the sum of the lines, which `order_items` checks one by one. The `orders` rules are each tried with the API out of the way, by writing the bad row
+directly (`test/orders-database.e2e-spec.ts`). **Phase 5** added `orders_paid_chk` and `orders_partially_paid_chk` (status agrees with the money), the
+`payments` checks, `files_size_chk` and `invoices_payment_chk` (§4.3).
 
 ---
 
@@ -668,8 +619,8 @@ This is the core of the project and the part most worth explaining in the presen
 
 | Topic | Rule |
 |---|---|
-| **Money** | Whole rupiah, `bigint` in the database, `number` in TypeScript (safe to 9×10¹⁵) via a column transformer. **No floats anywhere.** Percent discounts round **down** (`floor`) |
-| **Time** | Instants are `timestamptz` (UTC). Business dates (`event_date`, `balance_due_by`, `paid_on`) are `date` and are *computed in WIB* by one helper (`todayWib()`, `addDays()`). Cron expressions run with `timeZone: 'Asia/Jakarta'` |
+| **Money** | Whole rupiah, `bigint` in the database, `number` in TypeScript (safe to 9×10¹⁵) via a column transformer. **No floats anywhere** |
+| **Time** | Instants are `timestamptz` (UTC). Business dates (`event_date`, `balance_due_by`, `paid_on`) are `date` and are *computed in WIB* by one helper (`todayWib()`, `addDays()`). The two scheduled jobs run on intervals, so no time zone is involved in them |
 | **Clock** | Never call `new Date()` in business code; inject `Clock` |
 | **IDs** | UUIDs, except the human-facing order code and invoice number |
 | **Order code** | `FM-{YYYY}-{NNNN}` from `order_code_seq`. Gaps are normal (a rolled-back order still drew a number) |
@@ -677,28 +628,25 @@ This is the core of the project and the part most worth explaining in the presen
 
 ### 5.2 Pricing
 
-Pricing is a **pure function** `quote(selection, catalogue, voucher, today) → Quote` in `PricingModule`. `POST /orders/quote`
+Pricing is a **pure function** `quote(selection, catalogue, today) → Quote` in `src/pricing/`. `POST /orders/quote`
 and `POST /orders` call the same function, so what the customer sees is what the server charges.
 
 **Input from the client: selection only.**
-`{ serviceSlug, packageCode, addons: [{ code, qty }], locationId, eventDate, paymentChoice, voucherCode? }`.
+`{ serviceSlug, packageCode, addons: [{ code, qty }], locationId, eventDate, paymentChoice }`.
 Any other field, especially anything price-shaped, is rejected by the `ValidationPipe`.
 
 1. **Package.** Must be active and belong to the service. Price comes from the database.
 2. **Add-ons.** Each must be active and *enabled for this service* (`service_addons.is_enabled`). If `requires_top_tier`, the package must be `is_top_tier`. `qty ≤ max_qty`; if `cap_by_duration`, `qty ≤ package.duration_hours`; `qty ≥ 1`.
-3. **Subtotal** = package price + Σ(add-on price × qty).
-4. **Voucher** (if given): active, inside its window, `used_count < max_uses`, `subtotal ≥ min_subtotal`, service matches if restricted. `percent` → `floor(subtotal × value / 100)`; `fixed` → `min(value, subtotal)`. **One voucher per order.**
-5. **Total** = subtotal − discount.
-6. **Payment choice.** `dp` is allowed only if `event_date − todayWib() ≥ BALANCE_DUE_DAYS` (events closer than H-3 are paid in full). `dp_required = min(DP_MINIMUM, total)`. `balance_due_by = event_date − BALANCE_DUE_DAYS` (for `dp` only).
+3. **Total** = package price + Σ(add-on price × qty).
+4. **Payment choice.** `dp` is allowed only if `event_date − todayWib() ≥ BALANCE_DUE_DAYS` (events closer than H-3 are paid in full). `dp_required = min(DP_MINIMUM, total)`. `balance_due_by = event_date − BALANCE_DUE_DAYS` (for `dp` only).
 
-Every rule failure returns a specific `code` (`ADDON_NOT_ALLOWED`, `ADDON_QTY_EXCEEDED`, `VOUCHER_EXPIRED`, `DP_NOT_ALLOWED`, …),
+Every rule failure returns a specific `code` (`ADDON_NOT_ALLOWED`, `ADDON_QTY_EXCEEDED`, `DP_NOT_ALLOWED`, …),
 so the UI can explain *why*, not just refuse.
 
 **As built (Phase 4).** `quote(selection, package, offers, policy, today)` in `src/pricing/quote.ts` is a pure function: the rows and the two settings it needs
 (`DP_MINIMUM`, `BALANCE_DUE_DAYS`) are passed in, and it reads nothing. `POST /orders/quote` and `POST /orders` both reach it through one private method
-of `OrdersService`, so what was quoted is what is charged; a test places orders from quotes and compares line by line. Differences from the list above:
+of `OrdersService`, so what was quoted is what is charged; a test places orders from quotes and compares line by line. What the list above leaves out:
 
-- **No voucher, no discount** (step 4): the total is the sum of the lines. A voucher arrives with U-18.
 - **More rules have a code of their own, all `422`:** `PACKAGE_NOT_AVAILABLE` (switched off), `ADDON_NOT_ALLOWED` (unknown, switched off or not offered
   with this service: a customer cannot tell which), `ADDON_NEEDS_TOP_TIER`, `ADDON_QTY_EXCEEDED` (details name the limit: the tighter of `max_qty` and, for
   an add-on capped by duration, the package's hours), `ADDON_QTY_INVALID` (not a whole number of at least 1), `ADDON_DUPLICATED` (the same add-on listed
@@ -717,28 +665,24 @@ of `OrdersService`, so what was quoted is what is charged; a test places orders 
           │
           ▼
    awaiting_payment ── payment settled, total not reached ──► partially_paid
-     │      ▲   │                                                  │
-     │      │   └── payment settled, total reached ──► paid ◄──────┘ balance settled
-     │      │ reactivate (staff)
-     │ 48 h │
-     │ lapse│
-     ▼      │
-    expired─┘
+     │          │                                                  │
+     │ 48 h     └── payment settled, total reached ──► paid ◄──────┘ balance settled
+     │ lapse
+     ▼
+    expired
 
-   cancelled  ◄── from awaiting_payment, partially_paid or paid, by the roles in the table below
+   cancelled  ◄── from awaiting_payment, by its owner, while nothing is paid
    (voiding a payment re-derives awaiting_payment / partially_paid / paid)
 ```
 
 | Transition | Who | Preconditions | Side effects |
 |---|---|---|---|
-| → `awaiting_payment` (create) | customer / staff | Quote is valid (§5.2) | Order + items + opening invoice `/01` in one transaction; voucher use consumed; audit; emails queued. **Claims no date** |
+| → `awaiting_payment` (create) | customer | Quote is valid (§5.2) | Order + items + opening invoice `/01` in one transaction; email queued. **Claims no date** |
 | `awaiting_payment` → `partially_paid` / `paid` | operator, admin (via approve/record) | Payment settles (§5.4) | `amount_paid` updated; date locks if threshold reached; next invoice issued |
 | `partially_paid` → `paid` | same | Balance fully settled | Next invoice issued, the last one marked **LUNAS** |
-| `awaiting_payment` → `expired` | scheduler | `expires_at < now`, no hold, **no pending proof** | Voucher use restored; "expired" email |
-| `expired` → `awaiting_payment` | operator, admin | Event date still in the future | New `expires_at`; audit |
-| `awaiting_payment` → `awaiting_payment` (extend) | operator, admin | Reason + new deadline | `expires_at` moved; audit |
-| any → `cancelled` | **customer:** `awaiting_payment` with no payment of any kind · **operator:** `awaiting_payment` or `partially_paid` · **admin:** also `paid` | Reason required for staff | Hold released; voucher use restored **only if nothing was paid**; payments already settled stay recorded (**no refunds**) |
-| payment voided | admin | Reason | `amount_paid` recomputed; status re-derived; hold released if now below `dp_required` and no admin hold; that payment's invoice marked `void` |
+| `awaiting_payment` → `expired` | scheduler | `expires_at < now`, nothing paid, **no pending proof** | "order expired" email |
+| `awaiting_payment` → `cancelled` | the customer who owns it | Nothing paid, no proof waiting | The reason is optional |
+| payment voided | admin | Reason; newest payment first | `amount_paid` added up again; status re-derived; date released if now below `dp_required`; that payment's invoice marked `void` |
 
 Status is **derived**, not set freely: `deriveStatus(order, settledSum)` is a pure function (`paid` if `settledSum ≥ total`,
 `partially_paid` if `> 0`, else `awaiting_payment`) used after every payment change, and unit-tested exhaustively.
@@ -751,13 +695,13 @@ has paid and is waiting for staff would see their order lapse.
 - **Create** writes the order, its lines, the opening invoice `/01` and the "order created" email **in one transaction**: if any step fails none of them exists
   afterwards (tests make the invoice and then the outbox fail and look in every table). It claims no date. An order is `awaiting_payment` with
   `amount_paid = 0`, `holds_date = false`, and `expires_at` = now + `ORDER_VALID_HOURS`. The deadline is shown to the customer, in the email, on the invoice and
-  on the order page. (Phase 4 did not act on it; the sweep came in Phase 6, below.)
+  on the order page.
 - **Cancel** (`POST /orders/:id/cancel`, the owner only): the order row is locked (`SELECT … FOR UPDATE`), then the order must be `awaiting_payment` **and**
   have `amount_paid = 0`, else `409 ORDER_NOT_CANCELLABLE`. The money is checked as well as the label, so an order that has been paid on cannot be cancelled even if
   its status were left behind. The row lock is the same one a payment takes (Phase 5), so a payment landing at the same moment and a cancel cannot both
   go through: a test holds the row from a second connection, lets the cancel arrive, then commits a payment, and the cancel is refused. The reason is
   optional. Phase 5 added the second refusal: a cancel is also refused while a proof awaits verification (below).
-- Extending, reactivating and staff cancel are not built. All five statuses exist in the database already.
+- All five statuses exist in the database.
 - **Per-customer limit:** ten orders in any hour, counted in the database (`orders_user_idx`), else `429 TOO_MANY_REQUESTS`. It is not the rate limiter's job, since
   the throttler runs before the user is known and would count per address, and an office shares one (§6.5).
 
@@ -771,7 +715,6 @@ has paid and is waiting for staff would see their order lapse.
   exists. A *rejected* proof does not block it, because nothing was received. Both the cancel and the upload take the order's row lock, so they take turns; a test holds the row from a second connection
   with a half-written proof in it, lets the cancel arrive, commits, and the cancel is refused.
 - **A cancelled order cannot be paid** (`409 ORDER_NOT_PAYABLE`), nor an expired or fully paid one.
-- Not part of Phase 5: voiding and expiry (Phase 6, below), and extending, reactivating and staff cancel (not built).
 
 **As built (Phase 6, items 1 and 2).** Two more transitions: **payment voided** and **expired**.
 
@@ -790,7 +733,7 @@ has paid and is waiting for staff would see their order lapse.
 - **A staff decision gives time back** (added while building): when a rejected proof or a voided payment leaves an order unpaid, its deadline becomes at least
   `ORDER_VALID_HOURS` from that moment, never earlier than it was. Without this, an order past its first deadline would expire a minute after the customer was
   invited to send another proof.
-- An expired order cannot be paid, recorded on or cancelled (`409`). **Known limit:** reactivating (U-14) is not built, so a customer who transferred but never
+- An expired order cannot be paid, recorded on or cancelled (`409`). **Known limit:** an expired order cannot be reopened, so a customer who transferred but never
   uploaded a proof needs a new order, and a payment dated before that order cannot be recorded on it (`PAID_ON_BEFORE_ORDER`).
 
 ### 5.4 Payments & the Date Lock (the central transaction)
@@ -817,7 +760,7 @@ settlePayment(orderId, payment, actor):                      -- single DB transa
         IF held ≥ coalesce(slot.capacity_override, location.daily_capacity) → 409 DATE_TAKEN
         order.holds_date = true
   5. payment.status = settled; order.amount_paid = newPaid; order.status = deriveStatus(order, newPaid)
-  6. issue invoice seq+1 (snapshot); queue emails; write audit
+  6. issue invoice seq+1 (snapshot); queue emails
 COMMIT   -- any thrown error above rolls back all of it, leaving the payment pending
 ```
 
@@ -829,7 +772,7 @@ Why this is correct:
 - **No stored counter** means nothing can drift.
 - The slot is upserted first with `ON CONFLICT DO NOTHING` so there is always a row to lock, even for a never-touched date.
 
-**Proven by the Phase 0 spike** (`backend/test/spikes/slot-lock.e2e-spec.ts`: 7 tests, run 10 times in a row without a
+**Proven by a spike in Phase 0** (a throw-away test: 7 tests, run 10 times in a row without a
 failure; **deleted in Phase 5**, now that the real code and `concurrency.e2e-spec.ts` exist):
 - **The race is real.** The control test removes the slot lock: two claims on a one-slot day both succeed and the day is oversold.
   That is what makes the passing tests meaningful.
@@ -852,8 +795,7 @@ failure; **deleted in Phase 5**, now that the real code and `concurrency.e2e-spe
 | Approve | operator, admin | Runs `settlePayment`. Emails the customer |
 | Reject | operator, admin | Reason required; status `rejected`; customer emailed with the reason and may resubmit |
 | Record directly | operator, admin | Same routine, created `settled`; optional proof |
-| **Void** | **admin only** | Reason required; newest payment first; does §5.3's "payment voided" row |
-| **Hold date without payment** | **admin only** | Reason recorded with who/when. Same slot lock and capacity check; the order then never expires (corporate clients who pay weeks later) |
+| **Void** | **admin only** | Reason required; newest payment first; does §5.3's "payment voided" row (§5.3, "As built (Phase 6)") |
 
 **As built (Phase 5).** The recipe above is `PaymentSettlement.settle` (`payments/payment-settlement.ts`) and `DateClaims.claim` (`availability/date-claims.ts`), and it is built as written, with these differences and additions.
 
@@ -927,8 +869,7 @@ and 2; a day's own capacity; another city and another month never leak in). Two 
 - `snapshot jsonb` freezes customer, items, totals, payments to date, balance, company details and terms. **Later price or
   company changes never alter an issued invoice.**
 - Voiding a payment marks the invoice it produced `void`; the voided reason is not exposed to the customer.
-- Access: the order's owner, staff, or anyone holding the unguessable `public_token` (needed for staff-entered orders whose
-  customer has no account). The token view returns the frozen snapshot only.
+- Access: the order's owner and staff.
 - Output: JSON; the frontend renders a print-styled page with a "Save as PDF" button (§13, O9).
 
 **As built (Phase 4).** Only the **opening invoice `/01`** exists, issued in the order's own transaction (`InvoicesService.issueOpening`), with
@@ -936,7 +877,7 @@ and 2; a day's own capacity; another city and another month never leak in). Two 
 the labels): the number, the order code, when it was issued, the company and bank details, the customer and optional billing party, the event (date, time, city
 name, address), the lines (kind, label, quantity, unit price, line total), the total, and the payment terms (choice, deposit, amount due now, balance date,
 expiry). It is read back as stored: a test edits the package, the add-on and the city, even deletes the package, and the invoice does not change. Reading
-is `GET /orders/:id/invoices` and `GET /invoices/:id`, for the order's owner and staff (`403` for anyone else). Voiding came in Phase 6 (below); the public-token view is not built.
+is `GET /orders/:id/invoices` and `GET /invoices/:id`, for the order's owner and staff (`403` for anyone else). Voiding came in Phase 6 (below).
 
 **As built (Phase 5).** Each settled payment issues the next invoice, `InvoicesService.issueForPayment`, called inside the settling transaction (§5.4).
 
@@ -947,19 +888,12 @@ is `GET /orders/:id/invoices` and `GET /invoices/:id`, for the order's owner and
   snapshot it is data and no wording. A listed invoice says `paymentId` and `paidInFull`, so the web app can show LUNAS beside it without opening it.
 - **The web app** draws an invoice from its snapshot alone, as before. The opening bill says how to pay; the invoice of a payment says what was received, with the LUNAS stamp when it cleared the balance,
   and prints the same way (§9).
-- Not part of Phase 5: voiding (below) and the public-token view (not built).
 
 **As built (Phase 6).** Voiding a payment marks its invoice `void` and changes nothing else: the snapshot is never edited and the number is never used again
 (the next payment takes the next one, and lists only the payments that still count). A listed invoice carries `status`, and `paidInFull` is false for a void one.
 The web app stamps it **BATAL**, strikes its number through in the list and drops the LUNAS mark. The reason is not part of what the API returns for an invoice.
 
-### 5.7 Vouchers *(Could, U-18: built only if the §11.4 checkpoints allow)*
-
-`use` is **consumed when the order is created** (a conditional `UPDATE … SET used_count = used_count + 1 WHERE used_count < max_uses`
-inside the order transaction, so two simultaneous redemptions of the last use cannot both win) and **restored when an order
-expires or is cancelled with nothing paid** (§13, O13). Codes are case-insensitive, stored upper-case.
-
-### 5.8 Contact Validation
+### 5.7 Contact Validation
 
 `whatsapp`: strip non-digits; `0…` → `62…`; bare `8…` → `628…`; then require `^628[1-9][0-9]{6,11}$`. Length alone accepted
 `123123123123` in PhotoJo; the operator prefix is what rejects rubbish. Landlines are excluded deliberately. Enforced twice:
@@ -979,13 +913,9 @@ in the DTO (authority) and in the form (so the customer is told before pressing 
 | Rotation & reuse detection | Each refresh issues a new token in the same `family_id` and marks the old one `replaced`. **Presenting an already-replaced token revokes the whole family** (theft signal) and returns `401` |
 | Current-user check | `JwtAuthGuard` verifies the token, then **loads the user and requires `status = 'active'`**, taking the role from the database. A demoted or disabled user loses access immediately, not after 15 minutes |
 | Logout | Revokes the current refresh token and clears the cookie |
-| Password reset | `POST /auth/forgot-password` **always returns 202** (no account enumeration); emails a single-use, 1-hour token; `reset-password` consumes it and **revokes all the user's refresh tokens** |
-| Staff invite *(Could, O18)* | Admin invites an email + role → `status = 'invited'` + single-use 72-hour token; `accept-invite` sets the password and activates. A stale invite can be deleted and re-issued |
 | Brute force | `login` limited to 5/min per IP+email; generic "invalid credentials" message |
-| Last-admin guard | Role change, disable or delete that would leave **zero active admins** is refused (`409 LAST_ADMIN`) in the service |
 
-**As built (Phase 1).** What differs from, or adds to, the table above. The last-admin guard, password reset and invitations
-are not built yet (they belong to U-19, U-02 and Phase 6).
+**As built (Phase 1).** What differs from, or adds to, the table above:
 
 - **Passwords:** argon2id with 64 MiB, 3 passes and 4 lanes (about 50 ms on the author's laptop), written out in code so a
   library upgrade cannot weaken new hashes. Logging in with an unknown email still runs a full verification against a
@@ -1007,7 +937,7 @@ are not built yet (they belong to U-19, U-02 and Phase 6).
   throttled, not just rejected.
 - **Responses:** every `/auth` response carries `Cache-Control: no-store`.
 - **Known limits:** an access token is stateless, so it keeps working after logout until it expires (at most 15 minutes,
-  which is why it is short). Refresh-token rows are never deleted: a cleanup job is a Should item (Phase 6).
+  which is why it is short). Refresh-token rows are never deleted (there is no clean-up job).
 
 ### 6.2 Role Matrix
 
@@ -1016,17 +946,12 @@ are not built yet (they belong to U-19, U-02 and Phase 6).
 | Capability | anon | customer | operator | admin |
 |---|:---:|:---:|:---:|:---:|
 | Browse catalogue; read availability states; health | ✅ | ✅ | ✅ | ✅ |
-| Register / login / reset password | ✅ | – | – | – |
+| Register / login | ✅ | – | – | – |
 | Quote and place orders; view, cancel (unpaid) and pay **own** orders | – | ✅ | – | – |
 | View any order; search/filter all orders | – | – | ✅ | ✅ |
 | Approve / reject / record payments | – | – | ✅ | ✅ |
-| Block/unblock dates; view real counts | – | – | ✅ | ✅ |
-| Extend, reactivate, cancel orders; create orders for customers | – | – | ✅ | ✅ |
-| Dashboard (read-only) | – | – | ✅ | ✅ |
-| **Void a payment; hold a date without payment; cancel a paid order** | – | – | ❌ **403** | ✅ |
-| Catalogue, locations, vouchers CRUD | – | – | ❌ | ✅ |
-| Users: invite, role change, disable | – | – | ❌ | ✅ |
-| Audit log | – | – | ❌ | ✅ |
+| **Void a payment** | – | – | ❌ **403** | ✅ |
+| Catalogue CRUD | – | – | ❌ | ✅ |
 
 ### 6.3 Ownership & Information Disclosure
 
@@ -1044,20 +969,18 @@ explicitly, and E2E tests cover each case (§10).
 
 ### 6.4 File Uploads
 
-| Item | Public: service images | Private: payment proofs |
-|---|---|---|
-| Who uploads | admin | owner of the order, or staff |
-| Types (checked by **magic bytes**, not the client's `Content-Type` or extension) | JPEG, PNG, WebP | JPEG, PNG, WebP, PDF |
-| Size limit | 3 MB each, 8 per service | 5 MB |
-| Over limit / wrong type | `413 PAYLOAD_TOO_LARGE` / `400 INVALID_FILE_TYPE` | same |
-| Stored at | `storage/public/` served statically | `storage/private/`, **never served statically** |
-| Served by | static route | `GET /payments/:id/proof` after an ownership/role check, streamed with `Content-Disposition` and `X-Content-Type-Options: nosniff` |
+| Item | Payment proofs |
+|---|---|
+| Who uploads | the owner of the order, or staff |
+| Types (checked by **magic bytes**, not the client's `Content-Type` or extension) | JPEG, PNG, WebP, PDF |
+| Size limit | 5 MB |
+| Over limit / wrong type | `413 PAYLOAD_TOO_LARGE` / `400 INVALID_FILE_TYPE` |
+| Stored at | `storage/private/`, **never served statically** |
+| Served by | `GET /payments/:id/proof` after an ownership or role check, streamed with `Content-Disposition` and `X-Content-Type-Options: nosniff` |
 | Stored name | random UUID + extension derived from the *detected* type; the client's filename is kept only as metadata. **No path traversal is possible** because no client-supplied string reaches the filesystem path |
-| Association | `files` row referenced by `service_images` or `payments.proof_file_id` |
-| Cleanup | A daily job removes files no row references |
+| Association | a `files` row referenced by `payments.proof_file_id` |
 
-**As built (Phase 5).** Only the private half exists (payment proofs); service images are a Should item and have no code yet.
-
+**As built (Phase 5).**
 - **The pipeline.** The proof is the `proof` part of a multipart request, held **in memory** (multer's default) under a limit of 5 MB, one file, a handful of short fields: an oversized file stops the upload with
   `413 PAYLOAD_TOO_LARGE` as it arrives, a second file or a file under another name is a `400`. Memory and not "disk storage" because the file is *judged before anything is written*: `detectFileType` reads its first bytes
   (JPEG, PNG, WebP via `RIFF…WEBP`, PDF via `%PDF-`) and anything else is `400 INVALID_FILE_TYPE`. A text file called `proof.png`, an HTML page, an SVG, a GIF, a program and an empty file are all refused, whatever
@@ -1071,22 +994,25 @@ explicitly, and E2E tests cover each case (§10).
 - **Reading** is `GET /payments/:id/proof`, for the order's owner and for staff (`403` for anyone else, `401` without a token, `404` for a payment with no proof). It answers with the detected `Content-Type`, an `inline`
   disposition whose file name is made on the server (`bukti-<order code>.png`, never the client's), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, and `Cache-Control: private, no-store`.
   No static route serves the folder: the tests try eight likely addresses.
-- **Not built:** the daily job that removes files no row references (a housekeeping job, Phase 6).
+- **Known limit:** no job removes files that no row references. A rolled-back upload removes its own file, so only a crash between writing the file and committing
+  could leave one.
 
 ### 6.5 Hardening Checklist
 
 | Threat | Control |
 |---|---|
-| SQL injection | ORM parameterisation; any raw SQL uses bound parameters only. Lint rule/test: no string-concatenated queries |
+| SQL injection | ORM parameterisation; raw SQL uses bound parameters only, and a lint rule refuses a `.query()` whose text is built from pieces |
 | XSS | JSON API; email templates escape by default; the frontend never injects raw HTML; Helmet sets CSP and `X-Content-Type-Options` |
 | Mass assignment / price tampering | `whitelist + forbidNonWhitelisted`; the client cannot send `price`, `status`, `role`, `amount_paid` |
 | CORS | Allow-list of the frontend origin(s) from config; `credentials: true`; no wildcard |
-| Rate limiting | Global 100/min/IP. Overrides: login 5/min · register 10/h · forgot-password 5/h · quote 60/min · create order 10/h per user · proof upload 10/h per user |
+| Rate limiting | Global 100/min/IP. Overrides: login 5/min · register 10/h · quote 60/min · create order 10/h per user · proof upload 10/h per user |
 | Secrets | Only in `.env` (git-ignored) with a committed `.env.example`; startup validation fails fast on missing/weak values |
 | Information leakage | Error filter never returns stack traces or SQL; auth errors are generic; `passwordHash` excluded by serializer |
 | Replay / double submit | Approve/reject/void are idempotent-safe (state checked under lock); order creation rate-limited |
 | Free-text input | Trimmed, length-capped, control characters stripped; always escaped on output, never trusted as HTML |
-| Audit | Every state-changing staff action records actor, action, entity and a reason where required |
+| Hostile input | A body nested more than 10 levels, or a NUL byte the database cannot read, is `400 MALFORMED_INPUT`, never `500` |
+| CSRF | Changing anything needs the `Authorization` header, which another site cannot set; the refresh cookie is `SameSite=Strict` and sent only to `/api/v1/auth` |
+| Accountability | Who approved, rejected, recorded or voided a payment, when, and why for a rejection or a void, is stored with the payment and is never overwritten |
 
 **As built (Phase 4).** Controls added by this phase, each shown by a test that fails when the control is broken (§10):
 
@@ -1113,21 +1039,36 @@ explicitly, and E2E tests cover each case (§10).
 - **The money cannot pass the price.** Checked when a proof is uploaded and again when it is approved (other proofs may have landed first), and by `CHECK (amount_paid BETWEEN 0 AND total)` last.
 - **Emails written from a person's words** (a customer name, a rejection reason) are escaped in the HTML and left as typed in the text version, as before.
 
+**As built (Phase 8, hardening).** The checklist above was walked line by line against the code and the tests.
+
+- **A sweep of every route with hostile input** (`test/hardening.e2e-spec.ts`, driven by the OpenAPI document, so a new route is included by itself): NUL bytes,
+  wrong types, keys such as `__proto__`, broken multipart bodies, strange cookies and tokens. It found three ways to get a `500`, now closed: a NUL byte in a
+  service's address, a NUL byte in the catalogue's service filter (the database refuses to read it), and a deeply nested JSON body, on every route that takes
+  one (the framework's validator walks a body by calling itself, until the stack overflows). All three now answer `400 MALFORMED_INPUT`:
+  `NestingLimitPipe` refuses such a body before the validator sees it (walking with a list of its own, not recursion), and the error filter translates the
+  database's refusal of a NUL byte, as the application translates its other refusals. Free text still has control characters cleaned out, as before.
+- **Added where the table promised more than existed:** the lint rule against building SQL from strings (checked against a deliberately bad line), and a test
+  that a CORS wildcard stops the application at start-up.
+- **Dependencies** (`pnpm audit`): patch releases of NestJS (which brings the fixed upload library, multer 2.5), Swagger, `cross-spawn` and React Router
+  removed every critical and high advisory. Four moderate ones remain, in `glob` and `minimatch` underneath TypeORM, which uses them only to read the
+  application's own file paths at start-up; no request reaches them.
+- **Secrets:** no `.env` file is in any commit, and the only passwords in the repository are the documented demo password and test fixtures.
+
 ## 7. API
 
 ### 7.1 Conventions
 
 - Base path **`/api/v1`**. JSON bodies except uploads (`multipart/form-data`). Swagger at `/api/docs`.
 - Plural nouns; IDs are UUIDs. `/staff/**` = operator + admin. `/admin/**` = admin only.
-- **Status codes:** `200` read/update · `201` create · `202` accepted (forgot-password) · `204` delete · `400` validation/file
+- **Status codes:** `200` read/update · `201` create · `204` delete · `400` validation/file
   type · `401` unauthenticated · `403` forbidden/not owner · `404` not found · `409` conflict (`DATE_TAKEN`,
-  `PAYMENT_NOT_PENDING`, `LAST_ADMIN`, `IN_USE`) · `413` file too large · `422` business-rule violation · `429` rate limited.
+  `PAYMENT_NOT_PENDING`, `IN_USE`) · `413` file too large · `422` business-rule violation · `429` rate limited.
 - **List endpoints** accept `page` (default 1), `limit` (default 20, max 100), `sort`, and the filters listed. They return
   `{ data, meta: { page, limit, total, totalPages } }`.
 
 ### 7.2 Endpoints
 
-**Auth & profile**
+**Auth**
 
 | Method · Path | Access | Notes |
 |---|---|---|
@@ -1135,33 +1076,21 @@ explicitly, and E2E tests cover each case (§10).
 | `POST /auth/login` | public | returns `{ accessToken, expiresIn, user }`; sets the refresh cookie |
 | `POST /auth/refresh` | cookie | rotation + reuse detection |
 | `POST /auth/logout` | auth | revokes the refresh token |
-| `POST /auth/forgot-password` · `POST /auth/reset-password` | public | always `202` on the first |
-| `POST /auth/accept-invite` | public | token + new password |
-| `GET /auth/me` · `PATCH /users/me` · `PUT /users/me/password` | auth | profile and password change |
-
-**Users (admin)**
-
-| Method · Path | Notes |
-|---|---|
-| `GET /admin/users` | search `q`, filter `role`, `status`; paginated |
-| `POST /admin/users/invite` | email, fullName, role → invite email |
-| `PATCH /admin/users/:id` | role / status; last-admin guard |
+| `GET /auth/me` | auth | the signed-in profile |
 
 **Catalogue**
 
 | Method · Path | Access | Notes |
 |---|---|---|
-| `GET /services` · `GET /services/:slug` | public | with packages, allowed add-ons, images |
+| `GET /services` · `GET /services/:slug` | public | with packages and allowed add-ons |
 | `GET /packages` | public | `q`, `service`, `priceMin`, `priceMax`, `hours`, `sort=price\|-price\|newest\|name`; paginated |
 | `POST/PATCH/DELETE /admin/services` · `/admin/packages` · `/admin/addons` | admin | `DELETE` → `409 IN_USE` if referenced |
 | `PUT /admin/services/:id/addons` | admin | enable/disable add-ons, `requires_top_tier` |
-| `POST /admin/services/:id/images` | admin | multipart, up to 8 files |
-| `PATCH /admin/services/:id/images/order` · `DELETE /admin/services/:id/images/:imageId` | admin | reorder, remove |
 
 **As built (Phase 2).** What differs from, or adds to, the catalogue table above:
 
 - `GET /services` is a *summary* for drawing cards (`slug`, `name`, `tagline`, `startingPrice`, `packageCount`); the packages and the
-  add-ons come with `GET /services/:slug`. Images are not built (they are a Should item).
+  add-ons come with `GET /services/:slug`.
 - The admin needs reads that the table leaves out, because a switched-off service is invisible to the public routes:
   `GET /admin/services`, `GET /admin/services/:id` (the service with *all* its packages, and every add-on with this service's rule
   for it) and `GET /admin/addons`, each paginated and searchable with `q`.
@@ -1183,13 +1112,8 @@ explicitly, and E2E tests cover each case (§10).
 |---|---|---|
 | `GET /locations` | public | active cities (id, slug, name; **no capacity**) |
 | `GET /locations/:id/availability?month=2026-11` | public | `[{ date, state }]` |
-| `GET /staff/locations/:id/calendar?month=` | staff | real `held/capacity` per day, orders on each day |
-| `PUT /staff/locations/:id/dates/:date` | staff | block/unblock with note |
-| `POST/PATCH/DELETE /admin/locations` | admin | capacity edits; `DELETE` → `409 IN_USE` |
-| `PUT /admin/locations/:id/dates/:date/capacity` | admin | `capacity_override` |
 
-**As built (Phase 3).** Only the two public reads exist. The staff calendar, blocking and the admin screens for cities are Should items
-(Phase 6).
+**As built (Phase 3).** The cities are created by the seed; there is no screen to edit them.
 
 - `GET /locations` answers the whole list as an array of `{ id, slug, name }`, not a page: there are a handful of cities. A city that
   is switched off is not listed.
@@ -1206,22 +1130,17 @@ explicitly, and E2E tests cover each case (§10).
 | `POST /orders` | customer | creates order + opening invoice; `201` |
 | `GET /orders` | customer | own; `status`, `from`, `to`, `q` (code); paginated |
 | `GET /orders/:id` | owner, staff | items, payments, invoices |
-| `POST /orders/:id/cancel` | owner (unpaid only) | `409` if any payment exists, settled or pending |
+| `POST /orders/:id/cancel` | owner (unpaid only) | `409` if anything is paid or a proof is waiting |
 | `GET /staff/orders` | staff | `q` (code/name/WhatsApp), `status`, `locationId`, `eventFrom`, `eventTo`, `unpaid`, `sort`; paginated |
-| `POST /staff/orders` | staff | create on behalf of a customer (optional initial payment) |
-| `POST /staff/orders/:id/extend` · `/reactivate` · `/cancel` | staff | reason required |
-| `POST /admin/orders/:id/hold-date` · `DELETE …/hold-date` | admin | reason required |
 
-**As built (Phase 4).** Built: `POST /orders/quote`, `POST /orders`, `GET /orders`, `GET /orders/:id`, `POST /orders/:id/cancel`, `GET /staff/orders`,
-`GET /orders/:id/invoices` and `GET /invoices/:id`. Not built: staff-created orders and `extend`, `reactivate`, staff `cancel` and the admin hold (Phase 6 and
-Could), and the public invoice by token. What differs from, or adds to, the table above:
+**As built (Phase 4).** Also `GET /orders/:id/invoices` and `GET /invoices/:id`. What differs from, or adds to, the table above:
 
 - **A quote is `POST`, answers `200`, and needs only a selection:** `serviceSlug`, `packageCode`, `addons` (optional) and `paymentChoice` (optional, `full`);
   `locationId` and `eventDate` are optional but go together (each is a `400` when the other is there). It answers the lines, `total`, `dpRequired`,
   `amountDueNow`, `dpAllowed` and `balanceDueBy`. It is customers only (`403` for staff): the matrix lets only customers quote and place orders.
 - **`POST /orders` answers `201` with the order in full** (below). Besides the selection it takes `locationId`, `eventDate`, `paymentChoice`, `eventStartTime`
   (`19:00`, Jakarta), `eventAddress`, `customerName`, `customerWhatsapp` and optionally `billingName` and `billingAddress`. Text is cleaned (`CleanText`,
-  `CleanMultilineText`), the number normalised (§5.8) and a date must be a real calendar day (`INVALID_DATE`; `2026-02-30` is refused, not turned into
+  `CleanMultilineText`), the number normalised (§5.7) and a date must be a real calendar day (`INVALID_DATE`; `2026-02-30` is refused, not turned into
   2 March). `null` for any field is a `400`.
 - **An order in full** (`GET /orders/:id`, and the answer to create and cancel): `id`, `code`, `status`, `event` (date, start time, address, city), `contact`,
   `account` (the owner's name and email, which staff need), `items`, `total`, `payment` (choice, `dpRequired`, `amountPaid`, `balance`, `balanceDueBy`),
@@ -1239,18 +1158,15 @@ Could), and the public invoice by token. What differs from, or adds to, the tabl
 
 | Method · Path | Access | Notes |
 |---|---|---|
-| `POST /orders/:id/payments` | owner | multipart: amount, method, paidOn, proof |
-| `GET /orders/:id/payments` | owner, staff | |
+| `POST /orders/:id/payments` | owner | multipart: amount, paidOn, proof |
 | `GET /payments/:id/proof` | owner, staff | authorised stream of the private file |
 | `GET /staff/payments?status=pending` | staff | verification queue; `q`, `from`, `to`; paginated |
 | `POST /staff/orders/:id/payments` | staff | record a settled payment directly |
 | `POST /staff/payments/:id/approve` · `/reject` | staff | reject needs a reason |
 | `POST /admin/payments/:id/void` | **admin** | reason required |
 | `GET /orders/:id/invoices` · `GET /invoices/:id` | owner, staff | |
-| `GET /invoices/public/:token` | public | frozen snapshot only; rate limited |
 
-**As built (Phase 5).** Built: `POST /orders/:orderId/payments`, `GET /payments/:id/proof`, `GET /staff/payments`, `POST /staff/payments/:id/approve`, `POST /staff/payments/:id/reject` and
-`POST /staff/orders/:orderId/payments`. Not built in that phase: `POST /admin/payments/:id/void` (Phase 6, below) and `GET /invoices/public/:token` (U-15, still not built). What differs from, or adds to, the table above:
+**As built (Phase 5).** What differs from, or adds to, the table above:
 
 - **`POST /orders/:orderId/payments`** is customers only (staff record payments below), multipart: `amount` (whole rupiah, as text), `paidOn` (`2026-12-03`) and the file in the field **`proof`**. There is no `method`: a customer's
   payment is always a bank transfer. It answers `201` with the payment (`id`, `amount`, `method`, `status: pending`, `paidOn`, `hasProof`, `rejectReason`, `submittedAt`, `reviewedAt`).
@@ -1270,13 +1186,10 @@ Could), and the public invoice by token. What differs from, or adds to, the tabl
 and its order as they now are; `404 PAYMENT_NOT_FOUND`, `409 PAYMENT_NOT_SETTLED`, `409 PAYMENT_NOT_LATEST`. A payment's `status` can be `voided` (also a filter of
 the staff queue) and it carries `voidedAt` and `voidReason`; the reason is `null` for a customer. Invoices carry `status`.
 
-**Vouchers, reports, audit**
+**Health**
 
 | Method · Path | Access | Notes |
 |---|---|---|
-| `GET/POST/PATCH/DELETE /admin/vouchers` | admin | search by code, filter active/expired; paginated |
-| `GET /staff/dashboard/summary` · `/series` · `/status-breakdown` · `/top-packages` · `/due-list` · `/upcoming` | staff | `from`, `to`, `granularity=day\|week\|month` |
-| `GET /admin/audit` | admin | `actor`, `entity`, `action`, `from`, `to`; paginated |
 | `GET /health` | public | DB reachable |
 
 ---
@@ -1288,8 +1201,8 @@ the staff queue) and it carries `voidedAt` and `voidReason`; the reason is `null
 Email is **never sent inside a request.** A business event writes a row to `email_outbox` **in the same transaction** as the
 change, so a rolled-back order sends nothing and a committed order cannot lose its email. A worker (every 30 s) claims
 pending rows with `FOR UPDATE SKIP LOCKED`, renders the Handlebars template, sends via SMTP, and marks `sent`. On failure
-it retries with backoff (1 min → 5 min → 30 min → 2 h); after 5 attempts the row is `failed` and visible to admins.
-`dedupe_key` (e.g. `balance-reminder:{orderId}:{date}`) makes reminders safe to enqueue twice.
+it retries with backoff (1 min → 5 min → 30 min → 2 h); after 5 attempts the row is `failed` and stays in the table.
+`dedupe_key` (e.g. `order-created:{orderId}`) makes an email safe to enqueue twice.
 
 *Why not send directly?* An SMTP outage must not fail a booking. *Why not BullMQ?* It needs Redis and adds a second
 datastore to explain, with no benefit at this scale (§13, O6). Tests assert on outbox rows, with no SMTP needed.
@@ -1313,7 +1226,7 @@ datastore to explain, with no benefit at this scale (§13, O6). Tests assert on 
   Rupiah and dates are written the way an Indonesian reads them (`Rp 1.400.000`, `Sabtu, 12 Desember 2026`), and times on Jakarta's clock.
 - **The timer.** `TasksService.sendDueEmails()` calls `processDue()` every 30 seconds and logs a failure without throwing. `ScheduleModule` is imported only when
   `NODE_ENV` is not `test`; a test asserts that the scheduler is not even loaded, so no timer can fire in the middle of one, and calls the job directly.
-  The advisory lock of §8.3 is not needed by this job: `SKIP LOCKED` already stops two instances from sending the same row.
+  No further lock is needed: `SKIP LOCKED` already stops two instances from sending the same row.
 - **Phase 5 added three more** (the rest of the Essentials' four, §8.2): *proof submitted*, *payment approved* and *payment rejected*. Each is enqueued inside the transaction that makes the change, and the payload is a snapshot,
   as for "order created". They are described after it.
 - **The first email built** was "order created": to the account's address, in informal Bahasa Indonesia (O23), with the order code, the event, the lines, the total, how
@@ -1324,20 +1237,13 @@ datastore to explain, with no benefit at this scale (§13, O6). Tests assert on 
 
 | Event | To | Content |
 |---|---|---|
-| Welcome | customer | account created |
-| Password reset · Staff invite | user | single-use link |
 | Order created | customer | code, summary, invoice `/01`, payment instructions, the 48 h notice and "date not locked until DP" |
-| New order alert | active staff | order code, date, city, total |
 | Proof submitted | active staff | link to the verification queue |
 | Payment approved | customer | invoice `/NN`, paid/balance, whether the date is now locked |
 | Payment rejected | customer | the reason; how to resubmit |
-| Order expiring (24 h left) · Order expired | customer | reactivation instructions |
-| Order cancelled | customer (and staff if the customer cancelled) | |
-| Balance reminder | customer | at `balance_due_by − 2 days` and on `balance_due_by` |
-| Weekly sales summary | admins | last 7 days: revenue, orders, top package, unpaid balances |
+| Order expired | customer | what lapsed, and how to book again |
 
-**The Essentials send four emails:** order created, proof submitted (to staff), payment approved and payment rejected. The
-rest of the table belongs to the Should and Could stories.
+Five emails, one for each row above.
 
 **As built (Phase 5)**: all four exist. The new three, in informal Bahasa Indonesia like the first (O23), each with its own template files:
 
@@ -1351,47 +1257,40 @@ rest of the table belongs to the Should and Could stories.
 
 **As built (Phase 6).** *Order expired* (`order-expired`), to the account's address: the order code, the event and the city, the deadline that passed, a link to
 place a new order and one to the old order, and what to do if the money was already sent. Queued in the transaction that expires the order, dedupe key
-`order-expired:<order id>`. The *expiring soon* reminder and an email about a void are not built.
+`order-expired:<order id>`. Voiding a payment sends no email.
 
 ### 8.3 Scheduled Jobs
 
-`@nestjs/schedule`, `Asia/Jakarta`. Each job is a plain service method; the cron decorator is only the trigger. **Cron is
-disabled when `NODE_ENV=test`.** A Postgres advisory lock around each job prevents double runs if two instances ever start. In the Essentials only the outbox worker runs; the other jobs belong to the
-Should bundle (§11.1).
+`@nestjs/schedule`. Each job is a plain service method; the interval decorator is only the trigger. **No timer is loaded when `NODE_ENV=test`**: a test
+calls the method itself.
 
 | Job | Schedule | Action |
 |---|---|---|
 | Outbox worker | every 30 s | send pending emails |
 | Expiry sweep | every minute | expire eligible orders (§5.3) and queue the "order expired" email |
-| Balance reminders | daily 09:00 | enqueue reminders; flag overdue in the due-list |
-| Weekly summary | Monday 08:00 | enqueue admin summary |
-| Housekeeping | daily 03:00 | delete used/expired tokens and unreferenced files |
 
-**As built (Phase 6).** The expiry sweep (`TasksService.expireOrders`) runs beside the outbox worker, every minute instead of the ten first planned: its query is
+**As built (Phase 6).** The expiry sweep (`TasksService.expireOrders`) runs beside the outbox worker, every minute: its query is
 served by a partial index, a deadline is then honoured to the minute, and it can be shown live. It takes no advisory lock: each order is locked with
-`SKIP LOCKED` and checked again, which already stops two instances from expiring one order twice. Reminders, the weekly summary and housekeeping are not built.
+`SKIP LOCKED` and checked again, which already stops two instances from expiring one order twice.
 
 ---
 
 ## 9. Frontend
 
 The course grades framework programming, and its testing section is backend-only, so the frontend is deliberately **lean but
-complete enough to demonstrate every user story**. No bespoke design system. **The Essentials UI** is: login and register · catalogue · booking wizard · my orders and order detail
-with proof upload · staff order list and verification queue · minimal admin forms for the catalogue. Everything else in the
-table below is Should or Could.
+complete enough to demonstrate every user story**. No bespoke design system.
 
 | Area | Screens |
 |---|---|
-| Public | Home / catalogue (search, filters, sort, pagination) · service detail · login · register · forgot / reset password |
-| Customer | **Booking wizard** (6 steps, below) · My orders (filters, pagination) · Order detail (payments, upload proof, invoices) · Profile |
-| Staff | Orders (search/filter) · Order detail with actions · Verification queue · Calendar |
-| Admin | Catalogue (services, packages, add-ons, images) · Locations · Vouchers · Users · Dashboard · Audit log |
+| Public | Home · catalogue (search, filters, sort, pagination) · service detail · calendar · login · register |
+| Customer | **Booking wizard** (4 steps, below) · My orders (filters, pagination) · Order detail (payments, upload proof, invoices) |
+| Staff | Orders (search/filter) · Order detail (record a payment) · Verification queue |
+| Admin | Catalogue (services, packages, add-ons) · voiding a payment, on the order page |
 
-**Booking wizard** (adapted from PhotoJo's six-step order window): ① package and add-ons → ② city → ③ date (calendar coloured
-by state; a full date is not selectable) → ④ payment choice (with the H-3 balance date and the four payment rules shown
-*before* committing) → ⑤ contact details → ⑥ confirmation (order code with a copy button, invoice link, a plain statement
-that **the date is not locked until the DP is verified**). Selecting never auto-advances; only "Next" moves. Progress persists
-to `sessionStorage` so a refresh does not lose it (R19). Changing the city clears the date.
+**Booking wizard** (adapted from PhotoJo's six-step order window): ① package and add-ons → ② city and date (a calendar coloured by state; a full date is not
+selectable) → ③ payment choice and contact details (with the H-3 balance date and the payment rules shown *before* committing) → ④ review and place, then the
+order page with the code (and a copy button), the invoice link and a plain statement that **the date is not locked until the DP is verified**. Selecting never
+auto-advances; only "Next" moves. Progress persists to `sessionStorage` so a refresh does not lose it (R19). Changing the city clears the date.
 
 **Auth in the client:** access token in memory; an HTTP interceptor calls `/auth/refresh` once on a `401` and retries; route
 guards by role mirror (never replace) server checks.
@@ -1424,8 +1323,7 @@ with another month's states. The grid is an accessible table (a caption, abbrevi
 It is `MonthGrid`, written so the booking wizard's date step can reuse it in Phase 4, where it gains selection. The colours of the states are
 in one table in that file, apart from the accent tokens, because they carry meaning and not branding.
 
-**As built (Phase 4).** The wizard has **four steps**, which is the Essentials' version of the six above (the city and the date share a step, the contact details
-share one with the payment choice, and the confirmation is the order page): ① package and add-ons → ② city and date → ③ payment and contact → ④ review and place.
+**As built (Phase 4).**
 
 - **`/pesan`** (customers). Selecting never moves on; only *Lanjut* does, and it stays disabled until the step can be left. Everything chosen is kept in
   `sessionStorage` (`fm.booking`, R19), checked for its shape on load, and deleted once the order exists; a refresh keeps it. A link such as
@@ -1476,9 +1374,8 @@ share one with the payment choice, and the confirmation is the order page): ① 
 and one set of email templates, so the copy is revised in one place. There is no i18n framework: one language (§2.2). The tone is
 a default awaiting confirmation (O23).
 
-**Artwork slots (D8).** The author supplies artwork as the UI takes shape, and every slot ships with a placeholder so nothing blocks
-on art: logo / wordmark · favicon · Tompel mascot (empty states, 404, loading) · email header and footer · an optional Tompel
-cursor set. SVG or WebP only; **the whole set stays within ≈ 3 MB** because the archive limit is 10 MB (R21).
+**Artwork slots (D8).** Every slot ships with a placeholder, so nothing waits on art: logo and wordmark · favicon · service pictures · the Tompel mascot (empty
+states, 404) · an optional cursor set. SVG or WebP only, and **the whole set stays within ≈ 3 MB** because the archive limit is 10 MB (R21).
 
 ---
 
@@ -1605,6 +1502,10 @@ deadline. Each made the intended tests fail. A scripted real Chrome then made 28
 payment; a missing reason refused; the order, invoice, calendar and queue after each void; what the customer sees and does not see; the running scheduler expiring an overdue order and the email arriving; no sideways scrolling at 390 px; no
 unexpected console error.
 
+**As built with Phase 8.** 1531 tests in 58 suites (463 unit, 1068 end-to-end); coverage 99.3 % statements, 83.2 % branches, 98.6 % functions, 99.4 % lines.
+New: `hardening.e2e-spec.ts`, which sweeps every documented route with hostile input (§6.5), unit tests of the nesting limit and of the database's
+unreadable-text errors, and a test that a CORS wildcard stops the application.
+
 ### 10.1 Lifecycle (PDF §2.3.4)
 
 | Hook | Does |
@@ -1620,40 +1521,36 @@ E2E runs `--runInBand` against one database (TRUNCATE between tests), so there i
 | File | Covers |
 |---|---|
 | `journey.e2e-spec.ts` | **Full journey** (built in Phase 5, through the real endpoints and real tokens): register → login → browse → availability → quote → create order → upload proof → staff approves → date locks → next customer sees `full` → invoice `/02` → outbox rows → customer sees `paid` |
-| `auth.e2e-spec.ts` | Register (valid / duplicate / weak password / bad WhatsApp); login; refresh rotation; **reuse detection revokes the family**; logout; forgot/reset; `401` and `403` matrix |
-| `users-rbac.e2e-spec.ts` | Invite/accept; role change; disabled user loses access immediately; **last-admin guard** |
+| `auth.e2e-spec.ts` | Register (valid / duplicate / weak password / bad WhatsApp); login; refresh rotation; **reuse detection revokes the family**; logout; `401` and `403` matrix |
 | `catalogue.e2e-spec.ts` | CRUD; search `q`; filters; sort; pagination bounds; `404`; `409 IN_USE` on delete |
-| `payments-submit.e2e-spec.ts`, `payments-proof.e2e-spec.ts` (built in Phase 5; there are no service images yet) | `201` valid · `401` no token · `403` another customer uploading · `400` wrong type (incl. a `.png` that is really text) · `413` oversize · private proof forbidden to other customers · path-traversal filename harmless |
+| `payments-submit.e2e-spec.ts`, `payments-proof.e2e-spec.ts` | `201` valid · `401` no token · `403` another customer uploading · `400` wrong type (incl. a `.png` that is really text) · `413` oversize · private proof forbidden to other customers · path-traversal filename harmless |
 | `availability.e2e-spec.ts` | The month view: which dates are listed; `available` / `half` / `full` for capacity 1, 2 and 3 and for a day's own capacity; blocked = full; public response contains no counts or reasons; bad months and cities |
 | `locations.e2e-spec.ts` | The list of cities (active only, ordered, no capacity); what the database refuses with the API bypassed |
 | `booking-window-settings.e2e-spec.ts` | The calendar with `MIN_LEAD_DAYS=0` and `MAX_HORIZON_DAYS=30` |
-| `pricing.spec.ts` (unit) | Every rule in §5.2; rounding; `dp` forbidden inside H-3; table-driven |
+| `quote.spec.ts` (unit) | Every rule in §5.2; `dp` forbidden inside H-3; table-driven |
 | `orders.e2e-spec.ts` | Create `201` / missing fields `400` / **client-sent `price` rejected** / unknown package `404`; get `200`/`403`/`404`; cancel as owner `200`, non-owner `403`, after payment `409`; list filters + pagination |
-| `payments-settle.e2e-spec.ts`, `payments-database.e2e-spec.ts` (built in Phase 5), `payments-void.e2e-spec.ts` (built in Phase 6; hold is not built) | Submit; approve; reject; double-approve → `409`; amount over balance `422`; partial → paid; date locks exactly at `dp_required`; **void** by admin `200` / operator `403`; hold date (admin) |
-| **`concurrency.e2e-spec.ts`** (built in Phase 5) | **Two orders for the last slot, both approved with `Promise.all`: exactly one succeeds, the other gets `409 DATE_TAKEN`, and held count = capacity.** Also: two simultaneous approvals of one payment; last voucher use redeemed twice |
-| `invoices.e2e-spec.ts` | Numbering `/01`, `/02`…; snapshot unchanged after a price edit; void on payment void; public token |
-| `vouchers.e2e-spec.ts` | CRUD; window, usage cap, restore on expiry/cancel |
-| `tasks.e2e-spec.ts` (built in Phase 6 for expiry; the outbox is in `mail-outbox.e2e-spec.ts`) | Call jobs directly with a fake clock: expiry (skips orders with pending proof or a hold), reminders, weekly summary, outbox retry/backoff, dedupe |
-| `dashboard.e2e-spec.ts` | Aggregates match seeded fixtures; operator read-only; WIB day boundaries |
-| `audit.e2e-spec.ts` | Entries written in-transaction; admin-only; filter; **update/delete rejected by the trigger** |
+| `payments-settle.e2e-spec.ts`, `payments-database.e2e-spec.ts`, `payments-void.e2e-spec.ts` | Submit; approve; reject; double-approve → `409`; amount over balance `422`; partial → paid; date locks exactly at `dp_required`; **void** by admin `200` / operator `403` |
+| **`concurrency.e2e-spec.ts`** (built in Phase 5) | **Two orders for the last slot, both approved with `Promise.all`: exactly one succeeds, the other gets `409 DATE_TAKEN`, and held count = capacity.** Also: two simultaneous approvals of one payment |
+| `invoices.e2e-spec.ts` | Numbering `/01`, `/02`…; snapshot unchanged after a price edit; who may read one |
+| `tasks.e2e-spec.ts` | The expiry job, called directly with a fake clock: who expires and who never does, the email, the lock, batches (the outbox is in `mail-outbox.e2e-spec.ts`) |
+| `hardening.e2e-spec.ts` | Every documented route with hostile input: never a `500`, never a description of the insides |
 
-Unit specs cover the pure code that carries the money: `pricing`, `deriveStatus`, `phone`, `wib-time`, `money`.
-Test data comes from small factories, using realistic buffers for uploads (real PNG bytes, not empty strings). Test files for
-unbuilt stories are not written, and are removed from the list above in the final version of this document.
+Unit specs cover the pure code that carries the money: `quote`, `deriveStatus`, `phone`, `wib-time`, `money`.
+Test data comes from small factories, using realistic buffers for uploads (real PNG bytes, not empty strings).
 
 ### 10.3 PDF Example Scenarios → Tests
 
 | PDF scenario | FotoMpel test |
 |---|---|
-| Upload with auth → `201` | admin uploads a service image; customer uploads a proof |
-| Upload without auth → `401` | both endpoints |
+| Upload with auth → `201` | a customer uploads a proof |
+| Upload without auth → `401` | the same endpoint |
 | Non-image → `400` | text file renamed `.png` |
-| Oversize → `413` | 3 MB + 1 service image; 5 MB + 1 proof |
-| Create with valid data → `201` | create order / package / voucher |
+| Oversize → `413` | a proof of 5 MB + 1 byte |
+| Create with valid data → `201` | an order, a service, a package |
 | Create with missing fields → `400` | order without `eventDate` |
 | Get existing → `200`; missing → `404` | order, package, invoice |
 | Update as owner → `200`; as non-owner → `403` | cancel own order vs someone else's |
-| Delete as owner → success (here `204`) | voucher, package |
+| Delete as owner → success (here `204`) | a package, a service, an add-on (admin) |
 | Search with filters + pagination → `200` | `/packages`, `/orders`, `/staff/orders` |
 
 ---
@@ -1663,8 +1560,7 @@ unbuilt stories are not written, and are removed from the list above in the fina
 **Principles.** (1) Every phase ends with something that runs and can be demonstrated on its own. (2) **Riskiest logic early:**
 the date-locking transaction is spiked in Phase 0, before anything depends on it. (3) **Tests are written in the phase
 that creates the code**, never saved for the end. (4) Backend and its UI slice ship together, so the demo script grows as
-the project does. (5) **Essentials first:** only the Must stories are built until the pace gates (§11.4) show time that is
-genuinely ahead of plan.
+the project does. (5) **Essentials first:** the Must stories before anything else.
 
 > **Estimates.** A **dev-day is about six focused hours.** The figures assume AI assistance for scaffolding while the author
 > writes and understands the core logic personally (R2). They are planning figures with roughly ±25 % uncertainty, not
@@ -1672,7 +1568,8 @@ genuinely ahead of plan.
 
 ### 11.1 Phases
 
-**The plan: the Essentials (Must stories).** The numbering skips 6 and 7 on purpose: those two phases are the optional Should bundle and the unplanned Could stories, described below this table, and they kept their numbers when the plan was cut to the Essentials so that every reference to them elsewhere stays valid. Hardening and submission is Phase 8 and is part of the plan.
+**The plan: the Essentials (Must stories)**, then two optional additions, then hardening. The numbers skip 7 because phases 6 and 7 of the larger design were
+optional, and only two items of Phase 6 were built.
 
 | Phase | Delivers | Stories | Backend d | Frontend d | Total d |
 |---|---|---|---|---|---|
@@ -1688,24 +1585,7 @@ genuinely ahead of plan.
 created, proof submitted, payment approved or rejected), file upload (U-08), JWT auth with RBAC (U-01) and search,
 filter and pagination (U-03, U-07, U-11), with **11 user stories** where the PDF asks for 6.
 
-**Phase 6, the Should bundle (optional).** Built only with time that is actually ahead of plan, **in this order**:
-
-| # | Item | Story | d |
-|---|---|---|---|
-| 1 ✅ | Void a payment (admin only; the operator gets `403`). **Built 2026-12-01** | U-20 (first half) | 0.5 |
-| 2 ✅ | Expire unpaid orders after 48 h, with the email. **Built 2026-12-01** | U-23 | 1 |
-| 3 | Password reset by email | U-02 | 0.8 |
-| 4 | Staff cancel, extend and reactivate | U-14 | 1 |
-| 5 | Staff calendar: block / unblock dates, real counts | U-13 | 1.5 |
-| 6 | Balance-due reminders | U-24 | 0.7 |
-| 7 | Several images per service | U-16 (images) | 1 |
-| 8 | Cities and capacity admin screen | U-17 | 0.5 |
-
-**Phase 7, the Could stories (not planned):** U-10 profile edit · U-15 staff-created orders · U-18 vouchers · U-19 staff
-management and invite · U-21 dashboard · U-22 audit log · U-25 weekly summary · U-26 live updates · admin hold-date
-(U-20, second half) · artwork polish beyond placeholders.
-
-Any Should or Could story that is not built is removed from the submitted version of this document (§2.1).
+**Phase 6 (added when time allowed, 2026-12-01).** Voiding a payment recorded in error, admin only (U-20), and expiring unpaid orders with an email (U-23).
 
 ### 11.2 Calendar to the Deadline
 
@@ -1722,10 +1602,10 @@ class on Friday, otherwise mostly free; weekends partly taken by events; no exam
 | **The answers taken literally** | 1.5 h × 4 + Friday 5 h + one weekend day 6 h | ≈ 17 | ≈ 2.8 | ≈ 21 |
 | **What the Essentials need** | 2 h × 4 + Friday 6 h + one full weekend day 6 h | ≈ 20 | ≈ 3.3 | ≈ 25 |
 
-The earlier, broader plan (≈ 38 dev-days) fits none of these rows, which is why the plan is the Essentials (≈ 23). **They fit
+The earlier, broader plan (≈ 38 dev-days) fitted none of these rows, which is why the plan is the Essentials (≈ 23). **They fit
 only at ≈ 3.3 dev-days a week.** At the literal 2.8 they need the cut ladder (§11.4, rungs 1–5) from the start (Q10).
 
-Calendar at 3.3 dev-days a week (Mon–Thu 2 h each, Friday 6 h, one weekend day 6 h; Tue 27 Oct is day 1). Phases 6 and 7 are optional and have no row here; they use only time that is ahead of this calendar (§11.1):
+Calendar at 3.3 dev-days a week (Mon–Thu 2 h each, Friday 6 h, one weekend day 6 h; Tue 27 Oct is day 1):
 
 | Phase | Plan d | Cumulative d | Planned finish | Demonstrable on that date |
 |---|---|---|---|---|
@@ -1735,7 +1615,7 @@ Calendar at 3.3 dev-days a week (Mon–Thu 2 h each, Friday 6 h, one weekend day
 | 3 ✅ | 2 | 10 | Mon 16 Nov | **Built 2026-11-03.** Pace gate A: a city's month with correct states; no counts in the public response |
 | 4 ✅ | 5 | 15 | Fri 27 Nov | **Built 2026-11-16.** Wizard → order + opening invoice → "order created" email in Mailpit; order history; staff order search |
 | 5 ✅ | 4.5 | 19.5 | Sat 5 Dec | **Built 2026-11-17, ahead of the calendar.** Proof → approve → date locks → next customer sees `full`; concurrency test green. **Pace gate B: feature freeze** |
-| 8 | 3.5 | 23 | Sat 12 Dec | **Code freeze.** Coverage and security pass, README, packaging dry-run, video recorded |
+| 8 | 3.5 | 23 | Sat 12 Dec | **Code freeze.** Coverage and security pass, README, packaging dry-run: ✅ done 2026-12-08. Video: to be recorded |
 | Slack | ≈ 2.3 | – | Mon 14 – Fri 18 Dec | Video uploaded, **submit Fri 18 Dec.** Sat 19, Sun 20 and Mon 21 Dec stay spare |
 
 Phase 8 in detail: Mon 7 – Thu 10 Dec coverage and the security checklist; Fri 11 Dec README, design-document pass and a
@@ -1753,7 +1633,7 @@ A phase is done when its stories can be demonstrated live **and** its tests are 
 | 3 | A visitor sees a city's month with correct states (capacity 2 shows `half`); the public response contains no counts |
 | 4 | A customer completes the wizard and receives an order code, an opening invoice and an email; a tampered `price` is rejected; the order list filters and paginates; another customer's order is `403` |
 | 5 | A customer uploads a proof; staff approve; the date locks at exactly `dp_required`; the next customer sees it `full`; `concurrency.e2e-spec.ts` passes repeatedly; a fake PNG is `400`, an oversize file `413`, another customer's proof `403`; the payment emails appear in Mailpit |
-| 6 (each item) | Ships with its tests; nothing from the bundle is merged without them |
+| 6 | An admin voids a payment and the money, the status, the date and the invoice follow; an operator gets `403`; an unpaid order past its deadline expires and its email arrives, and one with a waiting proof does not |
 | 8 | Fresh clone → `docker compose up` → seed → README steps work; coverage meets the target; the archive is ≤ 10 MB (target under 5 MB); the video covers every shipped story |
 
 ### 11.4 Pace Gates & Cut Ladder
@@ -1767,7 +1647,7 @@ the Essentials need (3.3 a week):
 
 Rules:
 - **More than 1.5 dev-days behind at any gate → take the next rung of the ladder at once**, not at the next gate.
-- **Gate B (Sat 5 Dec) is the feature freeze.** Nothing new starts after it. Should items may use only time that is genuinely
+- **Gate B (Sat 5 Dec) is the feature freeze.** Nothing new starts after it. Optional items may use only time that is genuinely
   ahead of the cumulative target, and **Phase 8 starts no later than Mon 7 Dec** whatever the state of the bundle.
 
 **Cut ladder** (top-down; each rung leaves a coherent product; the savings are estimates):
@@ -1790,8 +1670,8 @@ tests · payment-proof upload with validation · the E2E journey · the emails f
 
 ### 11.5 Submission Checklist (PDF §1.3 and the LMS)
 
-☐ Source code, no secrets, `.env.example` present · ☐ `README` with run and test steps · ☐ Coverage report ≥ 70 % ·
-☐ This document updated to match what was built (unbuilt stories removed) · ☐ Video: **live demo of each user story,
+☑ Source code, no secrets, `.env.example` present · ☑ `README` with run and test steps · ☑ Coverage report ≥ 70 % ·
+☑ This document updated to match what was built (unbuilt stories removed) · ☐ Video: **live demo of each user story,
 explanation of the source code, face visible throughout** · ☐ Uploaded to YouTube as **unlisted** and opened in a private
 window to confirm it plays · ☐ `youtube.link` file containing the URL · ☐ **One archive, ≤ 10 MB.**
 
@@ -1803,8 +1683,9 @@ window to confirm it plays · ☐ `youtube.link` file containing the URL · ☐ 
 - Commit `pnpm-lock.yaml` so the grader's `pnpm install` reproduces the same dependencies. Commit no binaries beyond a few small
   images; seed images are generated or tiny.
 - **Check the archive's size at the end of every phase** (target under 5 MB, artwork at most 3 MB of it), not on the last day.
-- **Dry-run on Fri 11 Dec:** unzip into an empty folder, follow only the README (`pnpm install`, `docker compose up`, migrate,
-  seed, run the tests), and confirm it works with no files from the working copy.
+- **Dry run** (✅ passed on 2026-12-08): the archive unzipped into an empty folder and followed only by the README (`docker compose up`, `pnpm install`,
+  migrate, seed, start both apps, run the tests), with fresh databases. A booking, a proof, its approval, the locked date and the emails all worked. The archive
+  was 0.66 MB.
 - `youtube.link` sits at the archive root. Upload the archive to NZ LMS by **Fri 18 Dec**, then confirm the LMS shows it.
 
 
@@ -1814,27 +1695,27 @@ window to confirm it plays · ☐ `youtube.link` file containing the URL · ☐ 
 
 | # | Risk | Likelihood | Impact | Mitigation | Caught by |
 |---|---|---|---|---|---|
-| **R1** | **Scope exceeds the time available.** 26 stories, 18 tables, full UI, solo | **High** | Unfinished core, or a rushed demo | Tiered stories; the plan is pre-trimmed to the Essentials, ≈ 23 dev-days (§11.1); weekly pace gates and a pre-agreed cut ladder (§11.4); vertical slices so something always runs; feature freeze after Phase 5 | Phase Definitions of Done |
-| **R2** | **I cannot explain code I did not write.** The video is graded on understanding the *concepts*: on 2026-11-24 the professor said it is enough to explain what needs explaining and to show real understanding, without going through every line. The brief itself still asks for a live demo of every user story and an explanation of the source code | **Medium** | Marks lost despite working software | Hand-write or fully walk through the core (auth, pricing, `settlePayment`, guards); keep dependencies few (custom guard over Passport, hand-written magic-byte check); keep a short `NOTES.md` of "why" per module; rehearse the video concept by concept (problem, solution, proof), starting with the date lock | Phase reviews; video rehearsal |
+| **R1** | **Scope exceeds the time available.** The first design was far larger than one person could build in eight weeks | **High** | Unfinished core, or a rushed demo | Tiered stories; the plan is pre-trimmed to the Essentials, ≈ 23 dev-days (§11.1); weekly pace gates and a pre-agreed cut ladder (§11.4); vertical slices so something always runs; feature freeze after Phase 5 | Phase Definitions of Done |
+| **R2** | **I cannot explain code I did not write.** The video is graded on understanding the *concepts*: on 2026-11-24 the professor said it is enough to explain what needs explaining and to show real understanding, without going through every line. The brief itself still asks for a live demo of every user story and an explanation of the source code | **Medium** | Marks lost despite working software | Hand-write or fully walk through the core (auth, pricing, `settlePayment`, guards); keep dependencies few (custom guard over Passport, hand-written magic-byte check); write the *why* in comments next to the code; rehearse the video concept by concept (problem, solution, proof), starting with the date lock | Phase reviews; video rehearsal |
 | **R3** | **Double-booking under concurrent requests.** The central technical risk | Medium | Two customers promised one slot | Order-row then slot-row `FOR UPDATE`; count under the lock; DB `CHECK`s; spike in Phase 0; `concurrency.e2e-spec.ts` run repeatedly | Phase 0 spike ✅; Phase 5 ✅ (the claim is `DateClaims`, settled by `PaymentSettlement`; fifteen concurrency tests run six times in a row without a failure; removing either lock, or counting before the lock, made them fail) |
 | **R4** | **Price tampering** via the API | High if unmitigated | Invoices for Rp 1 | Selection-only input; `forbidNonWhitelisted`; one pure pricing function used by quote and create; explicit test | Phase 4 ✅ built: ten kinds of client-sent field are `400 UNKNOWN_FIELD` (and a price in an add-on line); a test compares every quote with the order placed from it; breaking the sum made five tests fail (§10) |
 | **R5** | **Broken access control (IDOR):** a customer reads another's order, invoice or proof | Medium | Privacy breach, bank details exposed | Ownership checks in services (not only guards); private storage with authorised streaming; a `403` test for every owner-scoped route | Phase 4 ✅ for orders and invoices (one `assertCanSee`, `403` tests for open, list, invoice and cancel; breaking it made tests fail); Phase 5 ✅ for proofs (upload, read and decide each have `401` / `403` tests, and breaking the check made them fail) |
 | **R6** | **Refresh-token theft or replay** | Low-medium | Account takeover | httpOnly cookie, rotation, reuse detection that revokes the family, short access TTL, hashed storage, user status checked per request | Phase 1 ✅ built, and checked by breaking each control on purpose (§10) |
-| **R7** | **Malicious or oversized uploads** | Medium | Stored malware, disk exhaustion, path traversal | Magic-byte detection, size caps, random stored names, per-order pending cap, private directory, `nosniff`, rate limits | Phase 5 ✅ for proofs (§6.4: magic bytes, 5 MB, random names, private folder, `nosniff`, three waiting per order, ten an hour, all tested); Phase 6 if service images are built |
-| **R8** | **Timezone and date-boundary bugs.** H-3, "today", expiry and the dashboard's days differ between UTC and WIB | **Medium-high** | Wrong deadlines; a booking refused or allowed a day off | One `wib-time` helper; `date` columns for business dates; injected `Clock`; table-driven tests at 23:59 and 00:01 WIB; cron `timeZone` set | Phase 3 ✅ for the helper and the calendar (tested at 23:59 and 00:01 in Jakarta, in unit tests and over HTTP); Phase 4 ✅ for H-3 (the boundary tested across month and year ends and a leap year) and for the order code's year taken in Jakarta; Phase 6 (cron) still to come |
+| **R7** | **Malicious or oversized uploads** | Medium | Stored malware, disk exhaustion, path traversal | Magic-byte detection, size caps, random stored names, per-order pending cap, private directory, `nosniff`, rate limits | Phase 5 ✅ for proofs (§6.4: magic bytes, 5 MB, random names, private folder, `nosniff`, three waiting per order, ten an hour, all tested) |
+| **R8** | **Timezone and date-boundary bugs.** H-3, "today" and expiry differ between UTC and WIB | **Medium-high** | Wrong deadlines; a booking refused or allowed a day off | One `wib-time` helper; `date` columns for business dates; injected `Clock`; table-driven tests at 23:59 and 00:01 WIB; cron `timeZone` set | Phase 3 ✅ for the helper and the calendar (tested at 23:59 and 00:01 in Jakarta, in unit tests and over HTTP); Phase 4 ✅ for H-3 (the boundary tested across month and year ends and a leap year) and for the order code's year taken in Jakarta; the two jobs run on intervals, so no cron time zone is involved |
 | **R9** | **Money bugs**: rounding, float drift, partial payments | Medium | Wrong totals, unbalanced invoices | Integer rupiah, `floor` rule, `CHECK` constraints, `deriveStatus` unit-tested exhaustively, snapshots | Phase 4 ✅ for pricing and snapshots (integer rupiah everywhere, the database re-checks every line and the total's bounds, an invoice survives a price edit and a deleted package); Phase 5 ✅ for payments (`deriveStatus` and the `CHECK`s that tie the status to the money; the amount is checked at upload and again at approval; two proofs that together exceed the price are one `422`) |
 | **R10** | **Tests run against the wrong database** and wipe real data | Low | Data loss | Separate `_test` database; refusal to run unless the name ends in `_test`; **never point anything at PhotoJo's Supabase project** | Phase 0 |
 | **R11** | **Coverage discovered below 70 % at the end** | Medium | Requirement missed | Threshold enforced from Phase 0; tests are part of each phase's Definition of Done | Every phase |
-| **R12** | **Email failure or flakiness during the demo** | Medium | Embarrassing, not fatal | Outbox with retry; Mailpit locally; a pre-recorded fallback; test with a stub transport | Phase 6; pre-recording check |
+| **R12** | **Email failure or flakiness during the demo** | Medium | Embarrassing, not fatal | Outbox with retry; Mailpit locally; a pre-recorded fallback; tests use a fake transport | Pre-recording check |
 | **R13** | **Windows/native tooling problems** (argon2 prebuilds, Docker Desktop, line endings) | Medium | Lost days in Phase 0 | Verify the toolchain on day 1; fallback to `bcryptjs` and a locally installed Postgres; `.gitattributes` for LF. **Phase 0 result:** Docker, pnpm 12, Jest, the TypeORM CLI, Vite and headless Chrome all work on the author's Windows machine. The one surprise was NestJS 12 (D11). **Phase 1 result:** `argon2` runs from its bundled Windows prebuild (about 50 ms a hash, install script denied), so the bcrypt fallback was not needed; `@nestjs/jwt` needed the same ESM-avoiding version pin as Nest (D14) | Phase 0 |
 | **R14** | **PhotoJo client material or secrets leak** into the repository or video: bank account, address, copy, `.env`, prices that are not public | Medium | Breach of a client's trust; a public YouTube video cannot be fully retracted | Fictional accounts and company data; the catalogue copies only what PhotoJo's public service page already shows (names, tiers, prices, add-on rules; the author's decision of 2026-11-16, O22) and its descriptions are written fresh; nothing copied from PhotoJo's repo; `.env` git-ignored; scrub the screen before recording; artwork is author-provided (D8), and PhotoJo's client-branded files stay out | Phase 8 review |
-| **R15** | **Frontend time sink**: the least-graded part eats the schedule | **Medium-high** | Less time for tests and the core | Off-the-shelf UI kit; no custom design system; every screen justified by a user story; backend-first within each phase | Phase budgets |
+| **R15** | **Frontend time sink**: the least-graded part eats the schedule | **Medium-high** | Less time for tests and the core | Tailwind and a few hand-made components; no custom design system; every screen justified by a user story; backend-first within each phase | Phase budgets |
 | **R16** | **Scheduler misbehaves**: runs during tests, or twice | Low | Flaky tests, duplicate emails | Cron disabled under test; jobs are plain methods; row locks with `SKIP LOCKED`; `dedupe_key` | Phase 6 ✅ for expiry: no timer is loaded under test, and two sweeps at once expire an order once and write one email |
 | **R17** | **Complexity is judged lower than hoped** | Medium | Smaller bonus | The pre-approval pitch was skipped (D10), so there is no early signal and §1.5 is the only complexity argument: lean into the concurrency, state machine and RBAC depth rather than feature count, and make them visible in the video | Not caught early; accepted |
-| **R18** | **A pending proof races with expiry**: the customer has paid, the sweep expires the order | Medium | Customer paid and the order lapsed | Sweep skips orders with a pending payment and checks again under the order's row lock; a rejected proof gives a new deadline; explicit tests. Reactivation (the backstop first planned) is not built | Phase 6 ✅ built: removing either check, or the lock, makes tests fail (§10) |
+| **R18** | **A pending proof races with expiry**: the customer has paid, the sweep expires the order | Medium | Customer paid and the order lapsed | Sweep skips orders with a pending payment and checks again under the order's row lock; a rejected proof gives a new deadline; explicit tests | Phase 6 ✅ built: removing either check, or the lock, makes tests fail (§10) |
 | **R19** | **Wizard state lost mid-flow** (refresh, accidental close) | Medium | Abandoned booking | Persist to `sessionStorage` per step; nothing server-side exists until the final step | Phase 4 ✅ built: the draft survives a refresh and is deleted once the order exists (checked in Chrome) |
 | **R20** | **Capacity assumption wrong** (a city can really serve more) | Medium | Real demand refused | Capacity is data (`locations`, per-date override), not code | Phase 3 ✅ built: a test shows a day's own capacity overriding the city's |
-| **R21** | **The submission fails at the last hour.** The archive is over 10 MB, contains secrets or `node_modules`, lacks `youtube.link`, or the YouTube video is still processing; the LMS is slow near the deadline | Medium | A late or invalid submission despite finished work | Build the archive with `git archive` from a clean commit (§11.5); check its size every phase; artwork at most 3 MB as SVG/WebP (D8); submit Fri 18 Dec, three days early; dry-run "unzip, follow the README" on Mon 14 Dec | Every phase; Phase 8 |
+| **R21** | **The submission fails at the last hour.** The archive is over 10 MB, contains secrets or `node_modules`, lacks `youtube.link`, or the YouTube video is still processing; the LMS is slow near the deadline | Medium | A late or invalid submission despite finished work | Build the archive with `git archive` from a clean commit (§11.5); check its size every phase; artwork at most 3 MB as SVG/WebP (D8); submit Fri 18 Dec, three days early; a dry run, "unzip, follow the README", in Phase 8 | Every phase; Phase 8 |
 | **R22** | **The pace the plan needs (≈ 3.3 dev-days a week) is above what the author's schedule literally gives (≈ 2.8).** A job Monday to Thursday, a Friday class and weekends taken by events, with December possibly a busy event month | **High** | The Essentials do not fit, and the pressure lands on tests and the video | Front-load the hard phases; weekly pace gates and the cut ladder decided in advance (§11.4); nothing new after the Gate B feature freeze; the ≈ 2.3 days of slack cover about two lost weekends | Pace gate every Sunday |
 
 ---
@@ -1852,7 +1733,7 @@ These need an answer from you. Answers marked **before Phase 0** change what get
 | ~~**Q3**~~ | ~~Which frontend framework?~~ | — | ✅ **Resolved 2026-10-27 (author): React**, with Vite and TypeScript (D5) | — |
 | ~~**Q4**~~ | ~~Is Docker Desktop available?~~ | — | ✅ **Resolved 2026-10-27 (author): yes, it works** (D6) | — |
 | ~~**Q5**~~ | ~~UI and email language~~ | — | ✅ **Resolved 2026-10-27 (author): Bahasa Indonesia** for the UI and customer-facing emails (D7). Code, API and this document stay in English | — |
-| **Q6** | **Which scope?** Full design ≈ 41–53 dev-days · the earlier baseline ≈ 38 · **Essentials ≈ 23** | R1, R22: your schedule gives ≈ 2.8 dev-days a week (§11.2), so only the Essentials come close | **Essentials**, with the Should bundle only from time that is genuinely ahead of plan (§11.1) | Before Phase 0 |
+| **Q6** | **Which scope?** Full design ≈ 41–53 dev-days · the earlier baseline ≈ 38 · **Essentials ≈ 23** | R1, R22: your schedule gives ≈ 2.8 dev-days a week (§11.2), so only the Essentials come close ✅ **Essentials**, plus two optional items when time allowed (§11.1) | Before Phase 0 |
 | ~~**Q7**~~ | ~~Mascot and brand assets~~ | — | ✅ **Resolved 2026-10-27 (author, D8):** the author provides the artwork as the UI takes shape; placeholders until then. Still worth a quick search that no business already trades as "FotoMpel" before a logo is finalised | — |
 | ~~**Q8**~~ | ~~Repository~~ | — | ✅ **Resolved 2026-10-27 (author, D9):** `X02/` is a git repository. A private remote as a backup is optional and can be added any time. Commit per phase | — |
 | ~~**Q9**~~ | ~~How much time a week?~~ | — | ✅ **Answered 2026-10-27 (author):** a job Monday to Thursday that leaves 1–2 h a day; Friday has one class and is mostly free; weekends partly taken by events; no exams known. That is ≈ 2.8 dev-days a week (§11.2), and §11 is re-planned on it | — |
@@ -1868,20 +1749,18 @@ Each default stands unless you change it by the "needed by" phase (D3).
 | **O2** | Refresh-token transport | httpOnly cookie · JSON body + `localStorage` | **httpOnly cookie** scoped to the auth path; access token in memory only. ✅ **Built in Phase 1** (D15) | Phase 1 |
 | **O3** | Password hashing | argon2id · bcrypt · bcryptjs | **argon2id**; fall back to bcrypt/bcryptjs if native builds fail on Windows (R13). ✅ **Built in Phase 1**: argon2id, no fallback needed | Phase 1 |
 | **O4** | Roles | customer + operator + admin · add superadmin | **Three roles.** PhotoJo's fourth tier split owner from developer, which has no equivalent here. ✅ **Built in Phase 1** | Phase 1 |
-| **O5** | Email verification at registration | none · required before booking | **None in v1**; password reset still proves mailbox ownership. Add as a stretch. ✅ **Built as decided** (registration answers `EMAIL_TAKEN`, §6.1) | Phase 1 |
+| **O5** | Email verification at registration | none · required before booking | **None**. ✅ **Built as decided** (registration answers `EMAIL_TAKEN`, §6.1) | Phase 1 |
 | **O6** | Email delivery | direct send · DB outbox · BullMQ + Redis | **DB outbox + scheduler** (§8.1) | Phase 1 |
-| **O7** | Real SMTP for the demo | Mailpit only · Gmail app password · Brevo / Resend free tier | Mailpit for dev/test; a real provider only for the recorded demo | Phase 6 |
-| **O8** | Payment confirmation | customer proof + staff verify · staff-record only · Midtrans sandbox | **Proof + verify.** A Midtrans sandbox (signed webhook, idempotency key) is a worthwhile stretch because `method` already allows it, but it is not planned. ✅ **Built as proof + verify** (Phase 5): a customer's proof, staff's approve or reject, and staff may also record a payment directly | Phase 5 |
+| **O7** | Real SMTP for the demo | Mailpit only · Gmail app password · Brevo / Resend free tier | Mailpit, for development, tests and the demo | Phase 6 |
+| **O8** | Payment confirmation | customer proof + staff verify · staff-record only · Midtrans sandbox | **Proof + verify.** ✅ **Built as proof + verify** (Phase 5): a customer's proof, staff's approve or reject, and staff may also record a payment directly | Phase 5 |
 | **O9** | Invoice output | print-styled HTML · server PDF (pdfkit) | **HTML + "Save as PDF"** (PhotoJo's D-m); PDF only if time remains. ✅ **Done**: the invoice of each payment prints like the opening bill, with the LUNAS stamp on the last | Phase 5 |
-| **O10** | Image processing | none · `sharp` resize/WebP | **`sharp`** for service images if it installs cleanly; PhotoJo found unoptimised uploads silently hurt performance | Phase 6, with service images (no image code exists yet) |
 | **O11** | Private file serving | authorised streaming endpoint · signed URLs | **Streaming endpoint**: simplest to explain and test. ✅ **Done** (Phase 5): `GET /payments/:id/proof`, after an ownership check, with the detected type and `nosniff`; the web app fetches it with the access token | Phase 5 |
 | **O12** | Pagination | offset (`page`/`limit`) · cursor | **Offset**: matches the PDF's wording. ✅ **Built in Phase 2** (`page` up to 10 000, `limit` up to 100) | Phase 2 |
-| **O13** | Voucher consumption | at order creation · at first verified payment | **At creation, restored on expiry/cancel with nothing paid** (§5.7). Not built: vouchers are Could (U-18), and the order table has no voucher columns yet | Phase 4 |
-| **O14** | Real-time slice | none · SSE for calendar and queue | **None** unless Phases 0–7 finish early | Phase 8 |
+| **O14** | Real-time slice | none · SSE for calendar and queue | **None** | Phase 8 |
 | **O15** | API documentation | Swagger · none | **Swagger**, since it doubles as a demo tool | Phase 0 |
 | **O16** | Test isolation | TRUNCATE + `--runInBand` · rollback per test · DB per worker | **TRUNCATE + in-band**: needed because the locking tests must commit real transactions | Phase 0 |
 | **O17** | `403` vs `404` for another user's resource | `403` (PDF's example) · `404` (hides existence) | **`403`**, matching the PDF's examples. UUIDs are not guessable, so enumeration risk is low | Phase 4 |
-| **O18** | Staff accounts in the MVP | seed only · invite flow | **Seed an admin in Phase 1**; the invite flow (U-19) is a Should. ✅ **Done:** `pnpm seed` creates an admin, an operator and two customers (fictional, README lists them) | Phase 1 |
+| **O18** | Staff accounts | seed only · invite flow | **Seeded.** ✅ `pnpm seed` creates an admin, an operator and two customers | Phase 1 |
 | **O19** | Deployment | none (local Compose) · cloud | **Local only**; deployment is not a deliverable | – |
 | **O20** | Repo structure | two folders · pnpm workspace | **Two plain folders**, each with its own `package.json`; no monorepo tooling to explain | Phase 0 |
 | **O21** | Frontend styling | Tailwind CSS · a component library · plain CSS | **Tailwind** plus a small set of hand-made components, to keep dependencies explainable | Phase 0 |
@@ -1892,4 +1771,4 @@ Each default stands unless you change it by the "needed by" phase (D3).
 
 ---
 
-*End of document. Phases 0 and 1 were built on 2026-10-27, Phase 2 on 2026-10-29, Phase 3 on 2026-11-03, Phase 4 on 2026-11-16 and Phase 5 on 2026-11-17, and voiding and expiry (Phase 6, items 1 and 2) on 2026-12-01; Phase 8 (hardening and submission) is next.*
+*End of document. Phases 0 and 1 were built on 2026-10-27, Phase 2 on 2026-10-29, Phase 3 on 2026-11-03, Phase 4 on 2026-11-16 and Phase 5 on 2026-11-17, and voiding and expiry (Phase 6) on 2026-12-01, and the hardening of Phase 8 on 2026-12-07.*

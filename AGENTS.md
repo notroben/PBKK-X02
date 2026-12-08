@@ -150,6 +150,17 @@ packages, four add-ons; it follows PhotoJo's public service page, see the rule a
 closed in each. It is idempotent, never overwrites what an admin edited (a closed day an admin opened stays open), and refuses
 `NODE_ENV=production`. It creates no orders: an order is placed through the wizard (or the API), which is part of what the demo shows. Later phases add their seeds to `src/database/seeds/run-seed.ts`.
 
+## Submission state (Phase 8, 2026-12-08)
+
+- **Code freeze.** Phase 8's code and documents are done; only the video, `youtube.link` and the upload remain, all the author's. No
+  new features. The stories listed below as not built are not coming; `TECHNICAL_DESIGN.md` v1.0 no longer mentions them.
+- **Hostile input:** `test/hardening.e2e-spec.ts` sweeps every documented route; a new route is covered by itself. A NUL byte reaching
+  PostgreSQL is translated to `400` in the error filter; `NestingLimitPipe` bounds body depth (NestJS's validator is recursive).
+- **Packaging dry run** (repeat after any late change): stop the author's containers, build the zip from a temporary git index
+  (`GIT_INDEX_FILE` copy, `git add -A`, `git write-tree`, `git archive`), unpack into a short path (Windows path limit), run
+  `docker compose -p fotompel-dryrun up -d`, follow the README, then `down -v` **with the same `-p`** and start theirs again.
+- `pnpm audit` leaves only moderate `glob`/`minimatch` advisories under TypeORM (not reachable by a request).
+
 ## Backlog for later phases (agent notes, not design)
 
 - **Money and the date change in one class.** `PaymentSettlement.settle` counts a payment and `reverse` takes it back (void);

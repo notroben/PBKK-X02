@@ -103,6 +103,7 @@ describe('validateEnv', () => {
       /CORS_ORIGINS/,
     ],
     ['an empty CORS list', { CORS_ORIGINS: ' , ' }, /CORS_ORIGINS/],
+    ['a CORS wildcard', { CORS_ORIGINS: '*' }, /CORS_ORIGINS/],
     ['a rate limit of zero', { THROTTLE_LIMIT: '0' }, /THROTTLE_LIMIT/],
     [
       'an access lifetime without a unit',

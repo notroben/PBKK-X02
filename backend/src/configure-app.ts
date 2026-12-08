@@ -11,6 +11,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { API_PREFIX } from './common/http/api-prefix';
 import { securityHeaders } from './common/http/security-headers';
 import { setupSwagger } from './common/swagger/setup-swagger';
+import { NestingLimitPipe } from './common/validation/nesting-limit.pipe';
 import { validationExceptionFactory } from './common/validation/validation-errors';
 import { type EnvironmentVariables, NodeEnv } from './config/env.validation';
 
@@ -50,6 +51,8 @@ export function configureApp(app: INestApplication): void {
   });
 
   app.useGlobalPipes(
+    // First: refuses a body so deeply nested that the validator itself would crash on it.
+    new NestingLimitPipe(),
     new ValidationPipe({
       whitelist: true, // strip properties the DTO does not declare ...
       forbidNonWhitelisted: true, // ... and reject the request that sent them (a client-sent `price`)

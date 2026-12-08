@@ -171,7 +171,7 @@ export function OrderPage() {
             <Fact label={id.booking.payment.eventAddress}>
               <span className="whitespace-pre-line">{detail.event.address}</span>
             </Fact>
-            <Fact label={id.orders.columns.status}>{detail.dateLocked ? id.orders.dateLocked : id.orders.dateNotLocked}</Fact>
+            <Fact label={id.orders.columns.status}>{(isStaff ? id.staff : id.orders)[detail.dateLocked ? 'dateLocked' : 'dateNotLocked']}</Fact>
           </dl>
         </section>
 

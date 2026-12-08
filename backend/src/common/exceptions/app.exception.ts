@@ -15,3 +15,11 @@ export class AppException extends HttpException {
     super({ code, message, details }, status);
   }
 }
+
+/** A request that no rule of ours can even look at: too deeply nested, or text the database cannot read. */
+export const malformedInput = () =>
+  new AppException(
+    'MALFORMED_INPUT',
+    'The request contains characters or a structure that cannot be accepted',
+    HttpStatus.BAD_REQUEST,
+  );

@@ -4,6 +4,8 @@ import { QueryFailedError } from 'typeorm';
 const UNIQUE_VIOLATION = '23505';
 /** ...and for "this row points at a row that does not exist", or "that row is still pointed at". */
 const FOREIGN_KEY_VIOLATION = '23503';
+/** ...and for "this text holds a character I cannot read" (a NUL byte), in a text or a JSON value. */
+const UNREADABLE_TEXT = ['22021', '22P05'];
 
 interface PgDriverError {
   code?: string;
@@ -36,4 +38,14 @@ export function isUniqueViolation(
  */
 export function isForeignKeyViolation(error: unknown): boolean {
   return driverErrorOf(error)?.code === FOREIGN_KEY_VIOLATION;
+}
+
+/**
+ * True when the database could not read a value it was given. Free text is cleaned before it gets
+ * that far, but an address (a slug, a filter) is used as it came, and a NUL byte in one is the
+ * client's mistake: the error filter answers `400`, not `500`.
+ */
+export function isUnreadableText(error: unknown): boolean {
+  const code = driverErrorOf(error)?.code;
+  return code !== undefined && UNREADABLE_TEXT.includes(code);
 }
