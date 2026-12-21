@@ -48,7 +48,7 @@ export function ServicePage() {
       </Link>
 
       <div className="mt-4 grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <ServiceThumb name={detail.name} large />
+        <ServiceThumb slug={detail.slug} name={detail.name} />
         <div>
           <h1 className="text-3xl font-bold tracking-tight">{detail.name}</h1>
           {detail.tagline && <p className="mt-1 text-lg text-stone-600">{detail.tagline}</p>}

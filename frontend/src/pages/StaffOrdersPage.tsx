@@ -9,6 +9,7 @@ import {
 } from '../api/orders.ts'
 import { Button } from '../components/Button.tsx'
 import { CheckboxField } from '../components/CheckboxField.tsx'
+import { EmptyState } from '../components/EmptyState.tsx'
 import { LoadError } from '../components/LoadError.tsx'
 import { OrderStatusBadge } from '../components/OrderStatusBadge.tsx'
 import { Pagination } from '../components/Pagination.tsx'
@@ -138,9 +139,9 @@ export function StaffOrdersPage() {
         ) : !orders.data ? (
           <p className="text-stone-500">{id.common.loading}</p>
         ) : orders.data.data.length === 0 ? (
-          <p className="rounded-xl border-2 border-dashed border-stone-300 p-10 text-center text-stone-600">
-            {filtered ? id.orders.emptyFiltered : id.orders.empty}
-          </p>
+          <EmptyState>
+            <p className="text-stone-600">{filtered ? id.orders.emptyFiltered : id.orders.empty}</p>
+          </EmptyState>
         ) : (
           <>
             <p aria-live="polite" className="mb-2 text-sm text-stone-600">

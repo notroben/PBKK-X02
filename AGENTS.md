@@ -186,8 +186,13 @@ closed in each. It is idempotent, never overwrites what an admin edited (a close
   first). Helmet sends `Cross-Origin-Resource-Policy: same-origin`; relax it for the public image route only. (It does not affect the proof: the web app fetches it with `fetch` and CORS, not an `<img src>` to the API.)
 - Per-route throttles (design §6.5): login, register and quote are `@Throttle` (per address); the order limit and the proof upload's
   ten an hour are counted in the database. Forgot-password (5/h) comes only with U-02.
-- The artwork list the author is filling is `ASSETS.md` (slots, sizes, folders under `frontend/public/art/`). Only the favicon is
-  picked up without code: wire each other file in when it arrives.
+- **The artwork is in** (22 Dec 2026): `ASSETS.md` says which slot has what. The author's Figma exports are PNG at 1×, so the
+  pictures are lossless WebP in `frontend/public/art/` and the wordmark/favicon stay PNG (tracing 1× PNGs into SVG would only make
+  them worse). `Logo` shows the wordmark alone; `ServiceThumb` loads `art/services/<slug>.webp` and falls back to a letter when the
+  file is missing (a service added by an admin); `EmptyState` is the empty list (catalogue, *Pesanan saya*, staff orders). The
+  originals stay in `frontend/public/png-assets/`, which Vite copies into `dist/`: do not commit it or ship it (move it out of
+  `public/` if it is ever kept). Tompel for `done`/`forbidden`/`expired`/`placed`/`hero`/`loading` and the cursor kit were
+  never drawn: those screens stay text-only.
 - Admin pages are in the main bundle, not lazy-loaded. Fine at this size; split by route if the bundle grows.
 - Both timers live in `TasksService` (outbox 30 s, expiry 60 s). A refresh-token cleanup and balance reminders are not built; an
   `invited` user status only with U-19. A job takes a Postgres advisory lock only if row locks cannot protect it.

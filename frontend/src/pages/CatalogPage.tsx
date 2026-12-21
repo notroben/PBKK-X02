@@ -9,6 +9,7 @@ import {
 } from '../api/catalogue.ts'
 import { Badge } from '../components/Badge.tsx'
 import { Button } from '../components/Button.tsx'
+import { EmptyState } from '../components/EmptyState.tsx'
 import { LoadError } from '../components/LoadError.tsx'
 import { Pagination } from '../components/Pagination.tsx'
 import { SelectField } from '../components/SelectField.tsx'
@@ -203,10 +204,10 @@ export function CatalogPage() {
               {id.catalogue.count(results.data.meta.total)}
             </p>
             {results.data.data.length === 0 ? (
-              <div className="mt-4 rounded-xl border-2 border-dashed border-stone-300 p-10 text-center">
+              <EmptyState className="mt-4">
                 <h2 className="text-lg font-semibold">{id.catalogue.emptyTitle}</h2>
                 <p className="mt-1 text-stone-600">{id.catalogue.emptyBody}</p>
-              </div>
+              </EmptyState>
             ) : (
               <ul
                 className={`mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 ${

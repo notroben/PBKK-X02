@@ -11,7 +11,7 @@ export function ServiceCard({ service }: { service: ServiceSummary }) {
       to={`/layanan/${service.slug}`}
       className="flex h-full flex-col gap-3 rounded-xl border border-stone-200 bg-white p-4 transition hover:border-stone-400 hover:shadow-sm"
     >
-      <ServiceThumb name={service.name} />
+      <ServiceThumb slug={service.slug} name={service.name} />
       <div>
         <h3 className="text-lg font-bold">{service.name}</h3>
         {service.tagline && <p className="mt-1 text-sm text-stone-600">{service.tagline}</p>}

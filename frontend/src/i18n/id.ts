@@ -99,7 +99,7 @@ export const id = {
     viewService: 'Lihat layanan',
     loadError: 'Katalog belum bisa dimuat.',
     retry: 'Coba lagi',
-    thumbAlt: (name: string) => `Foto ${name} (menyusul)`,
+    thumbAlt: (name: string) => `Foto ${name}`,
   },
   pagination: {
     label: 'Halaman',
@@ -591,7 +591,7 @@ export const id = {
     title: 'Halaman tidak ditemukan',
     body: 'Alamat yang kamu tuju tidak ada. Mungkin salah ketik, atau halamannya sudah pindah.',
     back: 'Kembali ke beranda',
-    mascot: 'Ilustrasi Tompel menyusul',
+    mascotAlt: 'Tompel, kucing hitam putih, meringkuk di bawah angka 404',
   },
   apiStatus: {
     label: 'Status API',

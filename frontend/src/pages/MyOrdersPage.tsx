@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { listMyOrders, ORDER_STATUSES, type MyOrdersQuery, type OrderStatus } from '../api/orders.ts'
 import { Button } from '../components/Button.tsx'
 import { ButtonLink } from '../components/ButtonLink.tsx'
+import { EmptyState } from '../components/EmptyState.tsx'
 import { LoadError } from '../components/LoadError.tsx'
 import { OrderStatusBadge } from '../components/OrderStatusBadge.tsx'
 import { Pagination } from '../components/Pagination.tsx'
@@ -114,14 +115,14 @@ export function MyOrdersPage() {
         ) : !orders.data ? (
           <p className="text-stone-500">{id.common.loading}</p>
         ) : orders.data.data.length === 0 ? (
-          <div className="rounded-xl border-2 border-dashed border-stone-300 p-10 text-center">
+          <EmptyState>
             <p className="text-stone-600">{filtered ? id.orders.emptyFiltered : id.orders.empty}</p>
             {!filtered && (
               <p className="mt-4">
                 <ButtonLink to="/pesan">{id.orders.startBooking}</ButtonLink>
               </p>
             )}
-          </div>
+          </EmptyState>
         ) : (
           <>
             <p aria-live="polite" className="mb-2 text-sm text-stone-600">

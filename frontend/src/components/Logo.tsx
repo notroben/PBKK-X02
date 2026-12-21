@@ -1,16 +1,6 @@
 import { id } from '../i18n/id.ts'
 
-/** Placeholder wordmark. It is swapped for the real logo when the artwork is ready (decision D8). */
+/** The FotoMpel wordmark, the author's own artwork (`public/art/`). It is the whole logo: there is no separate mark. */
 export function Logo() {
-  return (
-    <span className="inline-flex items-center gap-2 text-lg font-bold tracking-tight">
-      <span
-        aria-hidden="true"
-        className="grid size-8 place-items-center rounded-lg bg-accent text-white"
-      >
-        F
-      </span>
-      {id.brand}
-    </span>
-  )
+  return <img src="/art/logo-wordmark.png" alt={id.brand} width={160} height={32} className="h-8 w-auto" />
 }

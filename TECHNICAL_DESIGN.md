@@ -1,7 +1,7 @@
 # FotoMpel — Technical Design: Event Service Booking Platform
 
 > **Version:** 1.0 (the submitted version: it describes what was built)
-> **Last Updated:** 2026-12-07
+> **Last Updated:** 2026-12-22
 > **Course:** [X02] Final Project — Framework Programming (Pemrograman Berbasis Kerangka Kerja), ITS Informatics
 > **Project type:** 💡 Custom Project (individual)
 > **Deadline:** Mon 21 Dec 2026, 23:59:59 — one file, ≤ 10 MB, uploaded to NZ LMS (`[X02] The Final Project`)
@@ -1311,8 +1311,9 @@ shared, bookmarked and walked back with the Back button. Typing waits 350 ms bef
 measured in Chrome), an answer that has been overtaken is cancelled and ignored, and nonsense typed into the address is dropped
 instead of being sent. `useAsync` (`src/lib/`) is the one way a page loads data, and it keeps the previous list on screen while the
 next one loads. The admin forms send what was typed and show the API's answer under the field it is about, in Bahasa Indonesia
-(`problemsFrom`); typing in a field clears its complaint. A service's picture is a stand-in (`ServiceThumb`: its first letter on a
-soft background) until the artwork exists (D8). Buttons, links and focus rings take the accent colour of D17 from its tokens.
+(`problemsFrom`); typing in a field clears its complaint. A service's picture is `public/art/services/<slug>.webp` (`ServiceThumb`;
+a service without a file, such as one an admin adds later, shows its first letter on a soft background instead). Buttons, links and
+focus rings take the accent colour of D17 from its tokens.
 
 **As built (Phase 3).** `/ketersediaan` (navigation: *Cek tanggal*, and a button on the home page) shows a city's month. Choose a city, step
 through the months, and read each day as *tersedia*, *sebagian*, *penuh*, or a dashed box for a date that cannot be booked. The city and the
@@ -1374,8 +1375,12 @@ in one table in that file, apart from the accent tokens, because they carry mean
 and one set of email templates, so the copy is revised in one place. There is no i18n framework: one language (§2.2). The tone is
 a default awaiting confirmation (O23).
 
-**Artwork slots (D8).** Every slot ships with a placeholder, so nothing waits on art: logo and wordmark · favicon · service pictures · the Tompel mascot (empty
-states, 404) · an optional cursor set. SVG or WebP only, and **the whole set stays within ≈ 3 MB** because the archive limit is 10 MB (R21).
+**Artwork (D8), as built.** The author's own artwork, drawn in Figma, is in `frontend/public/`: the wordmark (the header shows it alone, there is
+no separate mark), the favicon, a picture for each of the three services, and two Tompel illustrations (the 404 page and every empty list). The
+pictures are lossless WebP and the wordmark and favicon are PNG; the set is about 90 KB, far inside the ≈ 3 MB budget that the archive limit of
+10 MB sets (R21). They were exported at 1× (the wordmark is 160 × 32 px), so they are slightly soft on a high-density screen. Slots that were
+planned but not drawn (Tompel for the 403 page, an expired order and the verification queue; a custom cursor set) keep their plain-text
+design.
 
 ---
 
